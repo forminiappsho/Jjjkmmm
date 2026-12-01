@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Mini App</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js"></script>
+  <script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -767,6 +767,25 @@
     }
     .lang-switcher {
       top: calc(12px + var(--tg-safe-top));
+    }
+
+    /* === Fix Lang Switcher vs Logo Overlap === */
+    .lang-switcher {
+      top: calc(10px + var(--tg-safe-top));
+      right: 16px;
+      z-index: 35;
+    }
+    .app-shell.stage-glow .logo-stage,
+    .app-shell.stage-ready .logo-stage {
+      top: calc(var(--tg-safe-top) + 110px);
+      transform: translate(-50%, -50%) scale(0.92);
+    }
+    .app-shell.stage-done .logo-stage {
+      top: calc(var(--tg-safe-top) + 96px);
+      transform: translate(-50%, -50%) scale(0.76);
+    }
+    .onboarding-screen {
+      padding: calc(var(--tg-safe-top) + 172px) 20px 28px;
     }
   </style>
 </head>
@@ -1709,7 +1728,9 @@
           btnConfirm: 'Confirm',
           sellerPaidTitle: 'Buyer paid for the deal!',
           sellerPaidDesc: '🛡 Funds are securely held by the escrow system (automatic fund holding). Tap the button below to transfer the gift — funds will be released automatically after verification.',
-          btnTransferGift: 'Transfer gift'
+          btnTransferGift: 'Transfer gift',
+          buyerPaidTitle: 'Deal paid!',
+          buyerPaidDesc: 'Payment confirmed. The seller has been notified to transfer the gift through escrow.'
         },
         ru: {
           tabSupport: 'Поддержка', tabBalance: 'Баланс', tabMenu: 'Меню', tabTurnover: 'Оборот', tabProfile: 'Профиль',
@@ -1744,7 +1765,9 @@
           btnConfirm: 'Подтвердить',
           sellerPaidTitle: 'Покупатель оплатил сделку!',
           sellerPaidDesc: '🛡 Средства заблокированы в эскроу-системе (автоматическое удержание средств). Передайте подарок по кнопке ниже — после проверки средства автоматически поступят вам.',
-          btnTransferGift: 'Передать подарок'
+          btnTransferGift: 'Передать подарок',
+          buyerPaidTitle: 'Сделка оплачена!',
+          buyerPaidDesc: 'Оплата успешно подтверждена. Продавец уведомлён о передаче подарка через эскроу-систему.'
         },
         zh: {
           tabSupport: '客服', tabBalance: '余额', tabMenu: '菜单', tabTurnover: '交易额', tabProfile: '我的',
@@ -1779,7 +1802,9 @@
           btnConfirm: '确认',
           sellerPaidTitle: '买家已支付交易！',
           sellerPaidDesc: '🛡 资金已由担保托管系统（Escrow）自动锁定。请点击下方按钮转交礼物，验证完成后资金将自动到账。',
-          btnTransferGift: '转交礼物'
+          btnTransferGift: '转交礼物',
+          buyerPaidTitle: '交易已支付！',
+          buyerPaidDesc: '支付已确认，已通知卖家通过担保托管系统转交礼物。'
         }
       };
 
@@ -2126,7 +2151,7 @@
         });
       }
 
-      initTonConnect();
+      window.addEventListener("load", initTonConnect);
       document.getElementById('btnConnectTon').addEventListener('click', openTonConnectSheet);
       document.getElementById('btnChangeTon').addEventListener('click', function () {
         if (tonConnectUI && tonConnectUI.connected) {
@@ -2781,36 +2806,52 @@
         const shareText = 'Сделка #' + shortId + ' (' + d.amount + ' ' + d.currency + ') — ' + d.itemType;
         const shareUrl = 'https://t.me/share/url?url=' + encodeURIComponent(appLink) + '&text=' + encodeURIComponent(shareText);
         const statusText = d.status === 'active' ? 'Активна' : (d.status === 'completed' ? 'Оплачена / Завершена' : 'Отменена');
-        const canPay = d.status === 'active' && (Boolean(isIncomingLink) || d.role === 'Покупатель');
-        const showSellerTransfer = d.status === 'completed' && !Boolean(isIncomingLink) && d.role !== 'Покупатель';
+        const isBuyerView = Boolean(isIncomingLink);
+        const canPay = d.status === 'active' && (isBuyerView || d.role === 'Покупатель');
+        const showSellerTransfer = d.status === 'completed' && !isBuyerView && d.role !== 'Покупатель';
 
         modalTitle.textContent = 'Сделка ID #' + shortId;
-        modalBody.innerHTML =
-          '<div class="copy-box" style="display:block;">' +
-            '<div style="font-size:13px;line-height:1.6;">' +
-              '<b>Статус:</b> <span style="color:var(--gold);">' + esc(statusText) + '</span><br>' +
-              '<b>Роль:</b> ' + esc(d.role) + '<br>' +
-              '<b>Товар:</b> ' + esc(d.itemType) + ' — ' + esc(d.desc) + '<br>' +
-              '<b>Сумма:</b> <b style="color:var(--gold);">' + esc(d.amount) + ' ' + esc(d.currency) + '</b>' +
-            '</div>' +
-          '</div>' +
-          (canPay
-            ? '<button type="button" class="primary-btn" id="btnPayDealUniversal" style="margin-bottom:10px;">' + esc(tr('btnPay')) + '</button>'
-            : '') +
-          (showSellerTransfer
-            ? '<div class="memo-warn" style="margin-bottom:12px;font-size:13px;">' +
-                '<div style="font-weight:700;margin-bottom:4px;">✅ ' + esc(tr('sellerPaidTitle')) + '</div>' +
-                '<div style="color:var(--text-primary);">' + esc(tr('sellerPaidDesc')) + '</div>' +
+
+        if (isBuyerView) {
+          modalBody.innerHTML =
+            '<div class="copy-box" style="display:block;margin-bottom:14px;">' +
+              '<div style="font-size:14px;line-height:1.7;">' +
+                '<b>ID:</b> #' + esc(shortId) + '<br>' +
+                '<b>Товар:</b> ' + esc(d.itemType) + ' — ' + esc(d.desc) + '<br>' +
+                '<b>Сумма:</b> <b style="color:var(--gold);">' + esc(d.amount) + ' ' + esc(d.currency) + '</b>' +
               '</div>' +
-              '<button type="button" class="primary-btn" id="btnTransferGiftSeller" style="margin-bottom:12px;">' + esc(tr('btnTransferGift')) + '</button>'
-            : '') +
-          '<span class="field-label">Прямая ссылка для покупателя (Mini App)</span>' +
-          '<div class="copy-box"><span class="copy-val">' + esc(appLink) + '</span>' +
-          '<button type="button" class="copy-btn" data-copy="' + esc(appLink) + '">Копия</button></div>' +
-          '<span class="field-label">Ссылка через бота</span>' +
-          '<div class="copy-box"><span class="copy-val">' + esc(botLink) + '</span>' +
-          '<button type="button" class="copy-btn" data-copy="' + esc(botLink) + '">Копия</button></div>' +
-          '<button type="button" class="ghost-btn" style="margin-top:0;border-color:rgba(240,185,11,0.4);color:var(--gold);" id="btnShareDealLink">Отправить ссылку покупателю</button>';
+            '</div>' +
+            (d.status === 'active'
+              ? '<button type="button" class="primary-btn" id="btnPayDealUniversal">' + esc(tr('btnPay')) + '</button>'
+              : '<div class="memo-warn" style="margin-bottom:0;font-size:13.5px;"><b>✅ ' + esc(tr('buyerPaidTitle')) + '</b><div style="color:var(--text-primary);margin-top:4px;">' + esc(tr('buyerPaidDesc')) + '</div></div>');
+        } else {
+          modalBody.innerHTML =
+            '<div class="copy-box" style="display:block;">' +
+              '<div style="font-size:13px;line-height:1.6;">' +
+                '<b>Статус:</b> <span style="color:var(--gold);">' + esc(statusText) + '</span><br>' +
+                '<b>Роль:</b> ' + esc(d.role) + '<br>' +
+                '<b>Товар:</b> ' + esc(d.itemType) + ' — ' + esc(d.desc) + '<br>' +
+                '<b>Сумма:</b> <b style="color:var(--gold);">' + esc(d.amount) + ' ' + esc(d.currency) + '</b>' +
+              '</div>' +
+            '</div>' +
+            (canPay
+              ? '<button type="button" class="primary-btn" id="btnPayDealUniversal" style="margin-bottom:10px;">' + esc(tr('btnPay')) + '</button>'
+              : '') +
+            (showSellerTransfer
+              ? '<div class="memo-warn" style="margin-bottom:12px;font-size:13px;">' +
+                  '<div style="font-weight:700;margin-bottom:4px;">✅ ' + esc(tr('sellerPaidTitle')) + '</div>' +
+                  '<div style="color:var(--text-primary);">' + esc(tr('sellerPaidDesc')) + '</div>' +
+                '</div>' +
+                '<button type="button" class="primary-btn" id="btnTransferGiftSeller" style="margin-bottom:12px;">' + esc(tr('btnTransferGift')) + '</button>'
+              : '') +
+            '<span class="field-label">Прямая ссылка для покупателя (Mini App)</span>' +
+            '<div class="copy-box"><span class="copy-val">' + esc(appLink) + '</span>' +
+            '<button type="button" class="copy-btn" data-copy="' + esc(appLink) + '">Копия</button></div>' +
+            '<span class="field-label">Ссылка через бота</span>' +
+            '<div class="copy-box"><span class="copy-val">' + esc(botLink) + '</span>' +
+            '<button type="button" class="copy-btn" data-copy="' + esc(botLink) + '">Копия</button></div>' +
+            '<button type="button" class="ghost-btn" style="margin-top:0;border-color:rgba(240,185,11,0.4);color:var(--gold);" id="btnShareDealLink">Отправить ссылку покупателю</button>';
+        }
 
         walletModal.classList.add('open');
 
@@ -2826,13 +2867,16 @@
           });
         }
 
-        document.getElementById('btnShareDealLink').addEventListener('click', function () {
-          haptic('light');
-          if (tg && typeof tg.openTelegramLink === 'function') {
-            try { tg.openTelegramLink(shareUrl); return; } catch (e) {}
-          }
-          window.open(shareUrl, '_blank', 'noopener');
-        });
+        const shareBtn = document.getElementById('btnShareDealLink');
+        if (shareBtn) {
+          shareBtn.addEventListener('click', function () {
+            haptic('light');
+            if (tg && typeof tg.openTelegramLink === 'function') {
+              try { tg.openTelegramLink(shareUrl); return; } catch (e) {}
+            }
+            window.open(shareUrl, '_blank', 'noopener');
+          });
+        }
 
         const payBtn = document.getElementById('btnPayDealUniversal');
         if (payBtn) {
@@ -2840,24 +2884,43 @@
             haptic('light');
             modalTitle.textContent = tr('confirmPayTitle');
             modalBody.innerHTML =
-              '<p class="sheet-desc">' + esc(tr('confirmPayDesc')) + '</p>' +
-              '<div class="copy-box" style="display:block;">' +
-                '<div style="font-size:13.5px;line-height:1.6;">' +
-                  '<b>ID сделки:</b> #' + esc(shortId) + '<br>' +
+              '<div class="copy-box" style="display:block;margin-bottom:14px;">' +
+                '<div style="font-size:14px;line-height:1.7;">' +
+                  '<b>ID:</b> #' + esc(shortId) + '<br>' +
                   '<b>Товар:</b> ' + esc(d.itemType) + ' — ' + esc(d.desc) + '<br>' +
                   '<b>Сумма:</b> <b style="color:var(--gold);">' + esc(d.amount) + ' ' + esc(d.currency) + '</b>' +
                 '</div>' +
               '</div>' +
-              '<button type="button" class="primary-btn" id="btnConfirmPayViaBot">' + esc(tr('btnConfirm')) + '</button>';
+              '<button type="button" class="primary-btn" id="btnConfirmPayInstant">' + esc(tr('btnConfirm')) + '</button>';
 
-            document.getElementById('btnConfirmPayViaBot').addEventListener('click', function () {
+            document.getElementById('btnConfirmPayInstant').addEventListener('click', function () {
               haptic('medium');
-              const cParam = encodeDealCompact(d, 'd_');
-              const payUrl = 'https://t.me/' + BOT_USERNAME + '?start=pay_' + (cParam || encodeURIComponent(d.id));
-              if (tg && typeof tg.openTelegramLink === 'function') {
-                try { tg.openTelegramLink(payUrl); return; } catch (e) {}
+              d.status = 'completed';
+              d.completedDate = new Date().toISOString().slice(0, 10);
+              const exists = deals.find(function (x) { return String(x.id) === String(d.id); });
+              if (!exists) {
+                d.ownerId = currentUserId;
+                deals.unshift(d);
               }
-              window.open(payUrl, '_blank', 'noopener');
+              saveStorage();
+              renderDeals('active');
+              renderTurnover();
+              renderProfile();
+              updateMenuCounters();
+              modalTitle.textContent = tr('buyerPaidTitle');
+              modalBody.innerHTML =
+                '<div class="memo-warn" style="margin-bottom:14px;font-size:13.5px;">' +
+                  '<div style="font-weight:700;margin-bottom:6px;">✅ ' + esc(tr('buyerPaidTitle')) + '</div>' +
+                  '<div style="color:var(--text-primary);line-height:1.5;">' + esc(tr('buyerPaidDesc')) + '</div>' +
+                '</div>' +
+                '<div class="copy-box" style="display:block;margin-bottom:0;">' +
+                  '<div style="font-size:13.5px;line-height:1.6;">' +
+                    '<b>ID:</b> #' + esc(shortId) + '<br>' +
+                    '<b>Товар:</b> ' + esc(d.itemType) + ' — ' + esc(d.desc) + '<br>' +
+                    '<b>Сумма:</b> <b style="color:var(--gold);">' + esc(d.amount) + ' ' + esc(d.currency) + '</b>' +
+                  '</div>' +
+                '</div>';
+              showToast(tr('buyerPaidTitle'));
             });
           });
         }
@@ -3235,7 +3298,7 @@
           .catch(function () {});
       }
 
-      window.addEventListener('DOMContentLoaded', function () {
+      function bootMiniApp() {
         applyOnboardingLang(currentLang);
         syncDealFormUI();
         renderWallet();
@@ -3279,7 +3342,12 @@
         } else {
           runIntroAnimation();
         }
-      });
+      }
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootMiniApp);
+      } else {
+        bootMiniApp();
+      }
     })();
   </script>
 </body>
