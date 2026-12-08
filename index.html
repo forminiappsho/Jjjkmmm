@@ -1,0 +1,1974 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js" defer></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #0B0E11;
+      --bg-main: #0B0E11;
+      --card-bg: #181A20;
+      --card-bg-hover: #1E2329;
+      --card-border: rgba(255, 255, 255, 0.08);
+      --gold: #F0B90B;
+      --gold-bright: #FCD535;
+      --gold-dim: rgba(240, 185, 11, 0.14);
+      --text-primary: #EAECEF;
+      --text-secondary: #848E9C;
+      --nav-bg: rgba(11, 14, 17, 0.94);
+      --tg-safe-top: 0px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+      background-color: var(--bg-deep); color: var(--text-primary); user-select: none;
+    }
+
+    input, textarea { user-select: text; font-family: inherit; }
+
+    .app-shell {
+      position: relative; width: 100%; min-height: 100vh; height: 100vh; height: 100dvh;
+      max-width: 480px; margin: 0 auto; overflow: hidden;
+      background-color: var(--bg-deep);
+      display: flex; flex-direction: column; align-items: center;
+      transition: background-color 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Ambient top radial gold glow */
+    .top-glow {
+      position: absolute; top: 0; left: 50%; width: 150%; height: 340px;
+      transform: translateX(-50%) scale(0.9);
+      background: radial-gradient(ellipse 60% 72% at 50% 0%, rgba(240, 185, 11, 0.42) 0%, rgba(240, 185, 11, 0.18) 34%, rgba(240, 185, 11, 0.05) 60%, rgba(11, 14, 17, 0) 84%);
+      opacity: 0; pointer-events: none; z-index: 1; will-change: opacity, transform;
+      transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), transform 1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .app-shell.stage-glow .top-glow,
+    .app-shell.stage-ready .top-glow,
+    .app-shell.stage-done .top-glow { opacity: 1; transform: translateX(-50%) scale(1); }
+    .app-shell.stage-main .top-glow { opacity: 0.38; height: 200px; transform: translateX(-50%) scale(1); }
+
+    /* Intro Logo Stage — shield SVG only, no text */
+    .logo-stage {
+      position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10;
+      will-change: top, transform, opacity;
+      transition: top 0.78s cubic-bezier(0.22, 1, 0.36, 1), transform 0.78s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+    }
+    .app-shell.stage-glow .logo-stage,
+    .app-shell.stage-ready .logo-stage { top: calc(var(--tg-safe-top) + 108px); transform: translate(-50%, -50%) scale(0.92); }
+    .app-shell.stage-done .logo-stage { top: calc(var(--tg-safe-top) + 94px); transform: translate(-50%, -50%) scale(0.76); }
+    .app-shell.stage-main .logo-stage { opacity: 0; pointer-events: none; top: 38px; transform: translate(-50%, -50%) scale(0.5); }
+
+    @keyframes shieldPulse {
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 6px 20px rgba(240, 185, 11, 0.25)); }
+      50% { transform: scale(1.07); filter: drop-shadow(0 10px 30px rgba(252, 213, 53, 0.52)); }
+    }
+    .brand-mark {
+      width: 64px; height: 64px;
+      animation: shieldPulse 1.8s ease-in-out infinite;
+    }
+    .app-shell.stage-ready .brand-mark,
+    .app-shell.stage-done .brand-mark,
+    .app-shell.stage-main .brand-mark {
+      animation: none;
+      filter: drop-shadow(0 6px 20px rgba(240, 185, 11, 0.24));
+    }
+
+    /* Top-right Language Switcher */
+    .lang-switcher {
+      position: absolute; top: calc(12px + var(--tg-safe-top)); right: 16px; z-index: 35;
+      display: inline-flex; align-items: center; gap: 3px; padding: 4px; border-radius: 999px;
+      background: rgba(24, 26, 32, 0.88); border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      opacity: 0; transform: translateY(-8px); pointer-events: none;
+      transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .app-shell.stage-ready .lang-switcher,
+    .app-shell.stage-done .lang-switcher { opacity: 1; transform: translateY(0); pointer-events: auto; }
+    .lang-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 999px;
+      border: none; background: transparent; color: var(--text-secondary);
+      font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+      transition: background-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+    }
+    .lang-pill:active { transform: scale(0.95); }
+    .lang-pill.active { background: var(--gold); color: #0B0E11; box-shadow: 0 2px 10px rgba(240, 185, 11, 0.32); }
+    .ios-emoji { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; font-size: 14px; line-height: 1; display: inline-block; }
+
+    /* Onboarding Screen */
+    .onboarding-screen {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+      padding: calc(var(--tg-safe-top) + 172px) 20px 28px; z-index: 5;
+      opacity: 0; transform: translateY(24px); pointer-events: none; will-change: opacity, transform;
+      transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1), transform 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .app-shell.stage-ready .onboarding-screen { opacity: 1; transform: translateY(0); pointer-events: auto; }
+    .app-shell.stage-done .onboarding-screen,
+    .app-shell.stage-main .onboarding-screen { opacity: 0; transform: translateY(-18px); pointer-events: none; }
+
+    .onboarding-title { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; text-align: center; margin-bottom: 26px; }
+    .cards-stack { width: 100%; display: flex; flex-direction: column; gap: 14px; }
+
+    .choice-card {
+      width: 100%; display: flex; align-items: center; gap: 16px; padding: 20px 18px;
+      border-radius: 20px; background: var(--card-bg); border: 1.5px solid var(--card-border);
+      text-align: left; cursor: pointer; color: inherit; font-family: inherit;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+      transition: transform 0.16s ease, background-color 0.2s ease, border-color 0.2s ease;
+    }
+    .choice-card:hover { background: var(--card-bg-hover); border-color: rgba(240, 185, 11, 0.36); }
+    .choice-card:active { transform: scale(0.985); border-color: var(--gold); }
+    .choice-card.selected { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(240, 185, 11, 0.28); }
+    .card-icon { flex-shrink: 0; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+    .card-body { flex: 1; min-width: 0; }
+    .card-title { display: block; font-size: 16px; font-weight: 600; line-height: 1.3; margin-bottom: 5px; }
+    .card-desc { display: block; font-size: 13.5px; color: var(--text-secondary); line-height: 1.42; }
+
+    /* Welcome Confirmation Screen */
+    .welcome-screen {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 18vh 22px 32px; z-index: 6; opacity: 0; transform: translateY(20px); pointer-events: none;
+      transition: opacity 0.45s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .app-shell.stage-done .welcome-screen { opacity: 1; transform: translateY(0); pointer-events: auto; }
+    .app-shell.stage-main .welcome-screen { opacity: 0; pointer-events: none; }
+
+    .level-badge {
+      display: inline-flex; align-items: center; padding: 6px 14px; border-radius: 999px;
+      background: var(--gold-dim); border: 1px solid rgba(240, 185, 11, 0.35);
+      color: var(--gold); font-size: 13px; font-weight: 600; margin-bottom: 16px;
+    }
+    .welcome-heading { font-size: 24px; font-weight: 700; text-align: center; margin-bottom: 10px; }
+    .welcome-sub { font-size: 14.5px; color: var(--text-secondary); text-align: center; line-height: 1.5; max-width: 320px; margin-bottom: 30px; }
+
+    /* Buttons */
+    .primary-btn {
+      width: 100%; padding: 15px 20px; border: none; border-radius: 16px; min-height: 52px;
+      background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 100%);
+      color: #0B0E11; font-family: inherit; font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      box-shadow: 0 6px 20px rgba(240, 185, 11, 0.22);
+      transition: transform 0.14s ease, filter 0.15s ease;
+    }
+    .primary-btn:active { transform: scale(0.985); filter: brightness(0.94); }
+
+    .ghost-btn {
+      margin-top: 12px; width: 100%; padding: 13px 20px; border-radius: 16px; min-height: 48px;
+      background: #1E2329; border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-primary); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+      transition: transform 0.14s ease, background-color 0.15s ease;
+    }
+    .ghost-btn:active { transform: scale(0.985); background: #2B3139; }
+
+    /* Main App Shell */
+    .main-app {
+      position: absolute; inset: 0; width: 100%; max-width: 480px; margin: 0 auto;
+      display: flex; flex-direction: column; z-index: 8;
+      opacity: 0; transform: translateY(14px); pointer-events: none;
+      transition: opacity 0.38s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .app-shell.stage-main .main-app { opacity: 1; transform: translateY(0); pointer-events: auto; }
+
+    /* Top Header — ONLY centered shield icon */
+    .app-header {
+      flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+      padding: calc(14px + var(--tg-safe-top)) 18px 14px; min-height: calc(52px + var(--tg-safe-top));
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(11, 14, 17, 0.92); backdrop-filter: blur(12px);
+    }
+    .header-brand { display: flex; align-items: center; justify-content: center; }
+
+    .tab-viewport { flex: 1; width: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior-x: none; padding: 18px 16px calc(96px + env(safe-area-inset-bottom, 0px)); -webkit-overflow-scrolling: touch; }
+    .tab-pane { display: none; animation: fadeSlide 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+    .tab-pane.active { display: block; }
+    @keyframes fadeSlide { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .section-title { text-align: center; font-size: 20px; font-weight: 700; margin-bottom: 16px; letter-spacing: -0.01em; }
+    .subview-header { position: relative; display: flex; align-items: center; justify-content: center; min-height: 36px; margin-bottom: 14px; }
+    .back-chip {
+      position: absolute; left: 0; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 11px;
+      background: var(--card-bg); border: 1px solid var(--card-border); color: var(--text-primary);
+      font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+
+    /* Wallet Currency Pills */
+    .wallet-cur-bar {
+      display: flex; align-items: center; gap: 9px; width: 100%; overflow-x: auto; overflow-y: hidden;
+      -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none;
+      margin: 0 0 14px; padding: 2px 2px 6px;
+    }
+    .wallet-cur-bar::-webkit-scrollbar { display: none; }
+    .wallet-cur-pill {
+      flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px 6px 6px; border-radius: 999px;
+      background: var(--card-bg); border: 1.5px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-primary); font-family: inherit; font-size: 13.5px; font-weight: 700;
+      letter-spacing: 0.02em; cursor: pointer;
+      transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.14s ease, box-shadow 0.18s ease;
+    }
+    .wallet-cur-pill:active { transform: scale(0.96); }
+    .wallet-cur-pill.active { background: var(--gold); border-color: var(--gold); color: #0B0E11; box-shadow: 0 4px 14px rgba(240, 185, 11, 0.28); }
+    .cur-badge {
+      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+    .wallet-cur-pill.active .cur-badge { box-shadow: 0 0 0 1.5px rgba(11, 14, 17, 0.2); }
+    .cur-badge.sm { width: 20px; height: 20px; }
+    .cur-badge svg { display: block; pointer-events: none; }
+    .cur-badge.ton { background: #0098EA; }
+    .cur-badge.usdt { background: #26A17B; }
+    .cur-badge.kzt { background: #00A9CE; }
+    .cur-badge.rub { background: #2563EB; }
+    .cur-badge.uah { background: #6366F1; }
+    .cur-badge.byn { background: #DC2626; }
+    .cur-badge.stars { background: linear-gradient(135deg, #FCD535 0%, #F0B90B 100%); }
+
+    /* Balance Card */
+    .wallet-card {
+      width: 100%; padding: 22px 20px; border-radius: 24px;
+      background: linear-gradient(155deg, #1E2329 0%, #14171C 100%);
+      border: 1px solid rgba(240, 185, 11, 0.24);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36); margin-bottom: 14px;
+    }
+    .wallet-label { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-bottom: 10px; }
+    .wallet-amount { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary); line-height: 1.1; }
+    .wallet-amount span { color: var(--gold); font-size: 24px; }
+
+    .ton-card-box {
+      display: none; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px;
+      background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .ton-card-box.visible { display: flex; }
+    .ton-card-sub { font-size: 13.5px; font-weight: 600; color: var(--text-secondary); }
+    .ton-connect-big-btn {
+      width: 100%; display: flex; align-items: center; justify-content: center; gap: 11px;
+      padding: 15px 18px; border-radius: 14px; border: none;
+      background: linear-gradient(135deg, #0098EA 0%, #007AFF 100%);
+      color: #FFFFFF; font-family: inherit; font-size: 15px; font-weight: 700;
+      cursor: pointer; box-shadow: 0 6px 18px rgba(0, 136, 234, 0.34);
+      transition: transform 0.14s ease, filter 0.15s ease;
+    }
+    .ton-connect-big-btn:active { transform: scale(0.985); filter: brightness(0.94); }
+    .ton-btn-ico { width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; background: rgba(255, 255, 255, 0.22); display: inline-flex; align-items: center; justify-content: center; }
+    .ton-connected-row {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+      background: rgba(0, 152, 234, 0.14); border: 1px solid rgba(0, 152, 234, 0.32);
+    }
+    .ton-connected-row.visible { display: flex; }
+    .ton-connected-addr { font-size: 12.5px; font-weight: 600; color: var(--text-primary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .ton-change-btn { padding: 6px 10px; border-radius: 8px; border: none; background: #0098EA; color: #FFFFFF; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; flex-shrink: 0; }
+
+    .wallet-actions { display: flex; flex-direction: column; gap: 11px; }
+    .wallet-btn {
+      width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 15px 18px; border-radius: 16px; min-height: 52px; font-family: inherit; font-size: 15px; font-weight: 700;
+      cursor: pointer; border: none; transition: transform 0.14s ease;
+    }
+    .wallet-btn:active { transform: scale(0.985); }
+    .wallet-btn.deposit { background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 100%); color: #0B0E11; box-shadow: 0 6px 20px rgba(240, 185, 11, 0.22); }
+    .wallet-btn.withdraw { background: #1E2329; color: var(--text-primary); border: 1px solid rgba(255, 255, 255, 0.09); }
+
+    .copy-box {
+      padding: 13px 14px; border-radius: 16px; background: #111418;
+      border: 1px solid rgba(255, 255, 255, 0.08); margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .copy-val { font-size: 13px; font-weight: 600; color: var(--text-primary); word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .copy-btn { padding: 7px 11px; border-radius: 9px; border: none; background: var(--gold-dim); color: var(--gold); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; flex-shrink: 0; }
+    .memo-warn { font-size: 12.5px; color: var(--gold); background: rgba(240, 185, 11, 0.1); border: 1px solid rgba(240, 185, 11, 0.25); border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; line-height: 1.45; }
+
+    /* Menu Cards */
+    .menu-grid { display: flex; flex-direction: column; gap: 11px; }
+    .menu-item-btn {
+      width: 100%; display: flex; align-items: center; gap: 14px; padding: 16px;
+      border-radius: 20px; background: var(--card-bg); border: 1px solid rgba(255, 255, 255, 0.07);
+      color: var(--text-primary); text-align: left; cursor: pointer; font-family: inherit;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+      transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+    }
+    .menu-item-btn:hover { background: var(--card-bg-hover); border-color: rgba(240, 185, 11, 0.42); }
+    .menu-item-btn:active { transform: scale(0.985); }
+    .menu-item-btn.accent {
+      background: linear-gradient(135deg, rgba(240, 185, 11, 0.18) 0%, #181A20 70%);
+      border-color: rgba(240, 185, 11, 0.42); box-shadow: 0 8px 24px rgba(240, 185, 11, 0.1);
+    }
+    .menu-ico { width: 42px; height: 42px; border-radius: 14px; background: var(--gold-dim); color: var(--gold); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .menu-item-btn.accent .menu-ico { background: var(--gold); color: #0B0E11; }
+    .menu-txt { flex: 1; min-width: 0; }
+    .menu-txt strong { display: block; font-size: 15.5px; font-weight: 600; margin-bottom: 2px; }
+    .menu-txt small { display: block; font-size: 12.5px; color: var(--text-secondary); }
+    .menu-chevron { color: var(--text-secondary); flex-shrink: 0; }
+
+    /* Cards: Support, Profile, Form, Deals, Reviews */
+    .support-card, .profile-card, .form-card, .review-item, .deal-item {
+      background: var(--card-bg); border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 20px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+    }
+    .support-card { padding: 26px 20px; text-align: center; }
+    .support-ico { width: 58px; height: 58px; margin: 0 auto 14px; border-radius: 18px; background: var(--gold-dim); color: var(--gold); display: flex; align-items: center; justify-content: center; }
+    .support-text { font-size: 17px; font-weight: 600; line-height: 1.45; margin-bottom: 20px; }
+
+    .profile-card { padding: 18px; margin-bottom: 14px; }
+    .profile-top { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+    .avatar-circle {
+      width: 56px; height: 56px; border-radius: 50%; background: var(--gold-dim);
+      border: 1.5px solid rgba(240, 185, 11, 0.55); color: var(--gold); font-size: 21px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      overflow: hidden; cursor: pointer; transition: transform 0.12s ease;
+    }
+    .avatar-circle:active { transform: scale(0.94); }
+    .avatar-circle img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    .profile-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat-box { padding: 12px 14px; border-radius: 13px; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.05); }
+    .stat-box small { display: block; font-size: 11.5px; color: var(--text-secondary); margin-bottom: 4px; }
+    .stat-box strong { font-size: 18px; font-weight: 700; }
+
+    .secret-panel-card {
+      margin-top: 16px; padding: 16px; border-radius: 20px;
+      background: linear-gradient(180deg, rgba(240, 185, 11, 0.08) 0%, var(--card-bg) 100%);
+      border: 1px solid rgba(240, 185, 11, 0.35);
+    }
+    .secret-cur-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 12px; }
+    .secret-cur-pill {
+      padding: 10px 6px; border-radius: 12px; background: #111418;
+      border: 1.5px solid rgba(255, 255, 255, 0.09); color: var(--text-secondary);
+      font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; text-align: center;
+      transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+    }
+    .secret-cur-pill.active { border-color: var(--gold); background: rgba(240, 185, 11, 0.16); color: var(--gold); }
+    .admin-section-hdr { font-size: 13px; font-weight: 700; color: var(--gold); margin: 14px 0 8px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+    .admin-review-row {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+      padding: 12px; border-radius: 14px; background: #111418;
+      border: 1px solid rgba(255, 255, 255, 0.08); margin-bottom: 8px;
+    }
+    .admin-review-actions { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+    .admin-edit-btn { padding: 7px 11px; border-radius: 9px; border: 1px solid rgba(240, 185, 11, 0.35); background: rgba(240, 185, 11, 0.14); color: var(--gold); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .admin-del-btn { padding: 7px 11px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.2); background: #1E2329; color: #FFFFFF; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+
+    /* Reviews & Forms */
+    .rating-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px; border-radius: 18px; background: var(--card-bg); border: 1px solid var(--card-border); margin-bottom: 14px; }
+    .rating-tile { padding: 10px 6px; border-radius: 12px; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.04); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    .rating-tile-val { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 20px; font-weight: 800; line-height: 1.15; margin-bottom: 4px; }
+    .rating-tile.avg .rating-tile-val { color: var(--gold); }
+    .rating-tile.pos .rating-tile-val { color: #FFFFFF; }
+    .rating-tile.neg .rating-tile-val { color: #848E9C; }
+    .rating-tile small { font-size: 11px; font-weight: 500; color: var(--text-secondary); }
+
+    .form-card { padding: 16px; margin-bottom: 14px; }
+    .form-card h3 { font-size: 15.5px; font-weight: 700; margin-bottom: 12px; }
+    .star-picker { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+    .star-btn { height: 44px; border-radius: 12px; background: #111418; border: 1.5px solid rgba(255, 255, 255, 0.08); color: #555; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .star-btn.active { color: var(--gold); border-color: rgba(240, 185, 11, 0.5); background: rgba(240, 185, 11, 0.14); }
+    .star-btn svg { pointer-events: none; }
+
+    .field-label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+    .picker-trigger {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 13px 14px; border-radius: 14px; background: #111418; border: 1px solid rgba(255, 255, 255, 0.09);
+      color: var(--text-primary); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; margin-bottom: 12px;
+    }
+    .picker-trigger-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .picker-trigger-ico { color: var(--gold); display: flex; align-items: center; flex-shrink: 0; }
+
+    .network-block { margin-bottom: 12px; display: none; }
+    .network-block.visible { display: block; animation: fadeSlide 0.18s ease; }
+    .network-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+    .net-pill { padding: 10px 4px; border-radius: 12px; background: #111418; border: 1.5px solid rgba(255, 255, 255, 0.09); color: var(--text-secondary); font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .net-pill.active { border-color: var(--gold); background: rgba(240, 185, 11, 0.14); color: var(--gold); }
+
+    .field-input, .field-textarea {
+      width: 100%; padding: 12px 14px; border-radius: 14px; background: #111418;
+      border: 1px solid rgba(255, 255, 255, 0.09); color: var(--text-primary); font-size: 14px; margin-bottom: 12px; outline: none;
+    }
+    .field-input:focus, .field-textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(240, 185, 11, 0.14); }
+    .field-textarea { resize: vertical; min-height: 76px; }
+
+    .review-list, .deal-list { display: flex; flex-direction: column; gap: 10px; }
+    .review-item, .deal-item { padding: 14px 15px; }
+    .deal-item { cursor: pointer; transition: border-color 0.16s ease, background-color 0.16s ease; }
+    .deal-item:hover { border-color: rgba(240, 185, 11, 0.42); background: var(--card-bg-hover); }
+    .review-head, .deal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .review-author { font-size: 13.5px; font-weight: 600; }
+    .review-stars { font-size: 13px; color: var(--gold); letter-spacing: 1px; }
+    .review-product { font-size: 12.5px; font-weight: 600; color: var(--gold); margin-bottom: 5px; }
+    .review-body { font-size: 13.5px; color: var(--text-secondary); line-height: 1.45; }
+    .deal-meta { font-size: 13px; color: var(--text-secondary); line-height: 1.5; word-break: break-word; }
+    .deal-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .mini-btn { flex: 1; padding: 9px 10px; border-radius: 10px; font-family: inherit; font-size: 12.5px; font-weight: 600; border: none; cursor: pointer; }
+    .mini-btn.ok { background: var(--gold); color: #0B0E11; }
+    .mini-btn.cancel { background: rgba(255, 255, 255, 0.09); color: #FFFFFF; }
+    .empty-box { padding: 26px 16px; border-radius: 18px; background: var(--card-bg); border: 1px dashed rgba(255, 255, 255, 0.12); text-align: center; color: var(--text-secondary); font-size: 14px; }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr);
+      background: var(--nav-bg); border-top: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 8px 6px max(10px, env(safe-area-inset-bottom));
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); z-index: 15;
+    }
+    .nav-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 4px; background: transparent; border: none; color: var(--text-secondary); font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .nav-btn.active { color: var(--gold); }
+
+    /* Spring Bottom Sheets */
+    .sheet-backdrop {
+      position: absolute; inset: 0; background: rgba(0, 0, 0, 0.68);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      display: flex; align-items: flex-end; justify-content: center; z-index: 40;
+      opacity: 0; pointer-events: none; transition: opacity 0.24s ease;
+    }
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+    .sheet-panel {
+      width: 100%; max-height: 82vh; display: flex; flex-direction: column;
+      background: linear-gradient(180deg, #1E2329 0%, #161A1E 100%);
+      border-top-left-radius: 28px; border-top-right-radius: 28px;
+      border-top: 1px solid rgba(240, 185, 11, 0.22);
+      box-shadow: 0 -18px 48px rgba(0, 0, 0, 0.65);
+      padding: 12px 20px max(24px, env(safe-area-inset-bottom)); overflow-y: auto;
+      transform: translateY(100%); will-change: transform;
+      transition: transform 0.34s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .sheet-backdrop.open .sheet-panel { transform: translateY(0); }
+    .sheet-handle { width: 40px; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.22); margin: 0 auto 14px; flex-shrink: 0; }
+    .sheet-top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .sheet-title { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary); }
+    .sheet-x-btn {
+      width: 32px; height: 32px; border-radius: 50%; border: none;
+      background: rgba(255, 255, 255, 0.08); color: var(--text-secondary);
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; font-weight: 700;
+    }
+    .sheet-x-btn:active { transform: scale(0.92); background: rgba(255, 255, 255, 0.16); color: #FFF; }
+    .sheet-options { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px; }
+    .sheet-option-btn {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px; border-radius: 16px; background: #14171C;
+      border: 1.5px solid rgba(255, 255, 255, 0.06); color: var(--text-primary);
+      font-family: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer;
+    }
+    .sheet-option-btn.selected { border-color: var(--gold); background: rgba(240, 185, 11, 0.12); }
+    .sheet-opt-left { display: flex; align-items: center; gap: 10px; }
+    .sheet-opt-sub { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+    .sheet-check { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.22); display: flex; align-items: center; justify-content: center; color: #0B0E11; }
+    .sheet-option-btn.selected .sheet-check { background: var(--gold); border-color: var(--gold); }
+    .sheet-desc { font-size: 14px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 16px; }
+
+    /* Toast */
+    .toast {
+      position: absolute; top: 64px; left: 50%; transform: translateX(-50%) translateY(-10px);
+      background: #1E2329; color: var(--text-primary); border: 1px solid rgba(240, 185, 11, 0.45);
+      padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 600;
+      white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <main id="app" class="app-shell">
+    <div class="top-glow" aria-hidden="true"></div>
+
+    <!-- Language Switcher (EN / RU / ZH) -->
+    <div class="lang-switcher" id="langSwitcher" role="group" aria-label="Language">
+      <button type="button" class="lang-pill" data-lang="en"><span class="ios-emoji">🇺🇸</span><span>EN</span></button>
+      <button type="button" class="lang-pill active" data-lang="ru"><span class="ios-emoji">🇷🇺</span><span>RU</span></button>
+      <button type="button" class="lang-pill" data-lang="zh"><span class="ios-emoji">🇨🇳</span><span>ZH</span></button>
+    </div>
+
+    <!-- Splash Shield Logo (SVG ONLY, no text) -->
+    <div class="logo-stage" aria-label="Логотип">
+      <svg class="brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <path d="M32 4L56 16V33C56 46.8 45.6 56.5 32 60C18.4 56.5 8 46.8 8 33V16L32 4Z" fill="#F0B90B" fill-opacity="0.16" stroke="#F0B90B" stroke-width="3.5" stroke-linejoin="round"/>
+        <path d="M23 32.5L29.5 39L42 25.5" stroke="#F0B90B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+
+    <!-- Step 1: Onboarding -->
+    <section class="onboarding-screen" aria-label="Выбор опыта">
+      <h1 class="onboarding-title" id="onbTitle">Расскажите о себе!</h1>
+      <div class="cards-stack">
+        <button type="button" class="choice-card" id="btnBeginner">
+          <span class="card-icon" aria-hidden="true">
+            <svg width="42" height="42" viewBox="0 0 44 44" fill="none">
+              <circle cx="17" cy="14" r="6.5" fill="#F0B90B"/>
+              <path d="M17 10.6L20.4 14L17 17.4L13.6 14L17 10.6Z" fill="#0B0E11"/>
+              <path d="M31 11L32.1 13.4L34.5 14.5L32.1 15.6L31 18L29.9 15.6L27.5 14.5L29.9 13.4L31 11Z" fill="#FFFFFF"/>
+              <path d="M11 26.5C11 25.1 12.1 24 13.5 24H19.5C21.2 24 22.6 25.1 23.1 26.6L27.2 25.4C28.5 25 29.9 25.8 30.3 27.1C30.6 28.3 30 29.6 28.8 30.1L20.4 33.4C19.3 33.8 18 33.9 16.8 33.5L11 31.6V26.5Z" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M11 24.5V33" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="card-body">
+            <span class="card-title" id="onbBegTitle">Я новичок в сделках</span>
+            <span class="card-desc" id="onbBegDesc">Я слышал о NFT подарках и собираюсь торговать ими</span>
+          </span>
+        </button>
+
+        <button type="button" class="choice-card" id="btnExperienced">
+          <span class="card-icon" aria-hidden="true">
+            <svg width="42" height="42" viewBox="0 0 44 44" fill="none">
+              <path d="M33.5 20.5C32.8 14.8 27.9 10.5 22 10.5C17.8 10.5 14.1 12.8 12.1 16.2" stroke="#F0B90B" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M11.6 12.4L11.8 16.6L16 16.1" stroke="#F0B90B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M10.5 23.5C11.2 29.2 16.1 33.5 22 33.5C26.2 33.5 29.9 31.2 31.9 27.8" stroke="#F0B90B" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M32.4 31.6L32.2 27.4L28 27.9" stroke="#F0B90B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M22 16.2L27.8 22L22 27.8L16.2 22L22 16.2Z" fill="#F0B90B"/>
+            </svg>
+          </span>
+          <span class="card-body">
+            <span class="card-title" id="onbExpTitle">Я знаком со сделками</span>
+            <span class="card-desc" id="onbExpDesc">У меня уже есть опыт в сделках и в NFT подарках</span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Step 2: Welcome Confirmation -->
+    <section class="welcome-screen" id="welcomeScreen" aria-label="Профиль настроен">
+      <div class="level-badge" id="levelBadge">🌱 Новичок в сделках</div>
+      <h2 class="welcome-heading" id="welcomeHeading">Всё готово к старту!</h2>
+      <p class="welcome-sub" id="welcomeSub">Мы подготовили подсказки и защиту сделок для ваших первых сделок с NFT подарками.</p>
+      <button type="button" class="primary-btn" id="btnContinue">Перейти к сделкам</button>
+      <button type="button" class="ghost-btn" id="btnBackChoice">Изменить выбор</button>
+    </section>
+
+    <!-- Main App -->
+    <section class="main-app" id="mainApp" aria-label="Главное приложение">
+      <!-- Top Header — ONLY centered 22x22 gold shield icon -->
+      <header class="app-header">
+        <div class="header-brand">
+          <svg width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M32 4L56 16V33C56 46.8 45.6 56.5 32 60C18.4 56.5 8 46.8 8 33V16L32 4Z" fill="#F0B90B" fill-opacity="0.18" stroke="#F0B90B" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M23 32.5L29.5 39L42 25.5" stroke="#F0B90B" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </header>
+
+      <div class="tab-viewport">
+        <!-- TAB 1: SUPPORT -->
+        <div class="tab-pane" id="tab-support">
+          <h2 class="section-title">Поддержка</h2>
+          <div class="support-card">
+            <div class="support-ico">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+              </svg>
+            </div>
+            <p class="support-text">Столкнулись с проблемами? Пишите в поддержку</p>
+            <button type="button" class="primary-btn" id="btnOpenSupport">Написать в поддержку</button>
+          </div>
+        </div>
+
+        <!-- TAB 2: WALLET -->
+        <div class="tab-pane" id="tab-balance">
+          <h2 class="section-title">Кошелёк</h2>
+          <div class="wallet-cur-bar" id="walletCurBar">
+            <button type="button" class="wallet-cur-pill" data-wcur="TON">
+              <span class="cur-badge ton"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M7.1 6.8H16.9C18.2 6.8 19 8.2 18.3 9.3L12.7 19C12.4 19.5 11.6 19.5 11.3 19L5.7 9.3C5 8.2 5.8 6.8 7.1 6.8Z" stroke="#FFF" stroke-width="2" stroke-linejoin="round"/><path d="M12 7.2V18.8" stroke="#FFF" stroke-width="1.9" stroke-linecap="round"/></svg></span>
+              <span>TON</span>
+            </button>
+            <button type="button" class="wallet-cur-pill active" data-wcur="USDT">
+              <span class="cur-badge usdt"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M6.5 6.5H17.5M12 6.5V18.5" stroke="#FFF" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="12" cy="11.8" rx="6.2" ry="2.2" stroke="#FFF" stroke-width="1.8"/></svg></span>
+              <span>USDT</span>
+            </button>
+            <button type="button" class="wallet-cur-pill" data-wcur="KZT">
+              <span class="cur-badge kzt"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M6.5 6.5H17.5M6.5 10.2H17.5M12 10.2V19" stroke="#FFF" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+              <span>KZT</span>
+            </button>
+            <button type="button" class="wallet-cur-pill" data-wcur="RUB">
+              <span class="cur-badge rub"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M8.5 19V5.5H13.5C15.7 5.5 17.2 7 17.2 9.1C17.2 11.2 15.7 12.7 13.5 12.7H6.8M6.8 15.8H14" stroke="#FFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span>RUB</span>
+            </button>
+            <button type="button" class="wallet-cur-pill" data-wcur="UAH">
+              <span class="cur-badge uah"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M15.8 7.6C15.1 6.2 13.7 5.5 11.9 5.5C9.5 5.5 8.2 6.8 8.2 8.4C8.2 10.5 10.8 11.2 13.2 12.2C15.1 13 16 14 16 15.6C16 17.4 14.4 18.6 11.9 18.6C9.9 18.6 8.4 17.8 7.7 16.4M6.5 10.6H17.5M6.5 13.6H17.5" stroke="#FFF" stroke-width="1.9" stroke-linecap="round"/></svg></span>
+              <span>UAH</span>
+            </button>
+            <button type="button" class="wallet-cur-pill" data-wcur="BYN">
+              <span class="cur-badge byn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M8.4 18.6V5.4H16.4" stroke="#FFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.4 11.4H13.5C15.6 11.4 16.9 12.8 16.9 15C16.9 17.2 15.6 18.6 13.5 18.6H8.4" stroke="#FFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.2 8.6H15.2" stroke="#FFF" stroke-width="2" stroke-linecap="round"/></svg></span>
+              <span>BYN</span>
+            </button>
+            <button type="button" class="wallet-cur-pill" data-wcur="STARS">
+              <span class="cur-badge stars"><svg width="15" height="15" viewBox="0 0 24 24" fill="#0B0E11"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
+              <span>STARS</span>
+            </button>
+          </div>
+
+          <div class="wallet-card">
+            <div id="walletBalanceBlock">
+              <div class="wallet-label"><span id="walletLabelIcon"></span><span id="walletLabelText">Баланс USDT</span></div>
+              <div class="wallet-amount" id="walletBalance">0.00 <span>$</span></div>
+              <div class="ton-connected-row" id="tonConnectedRow">
+                <span class="ton-connected-addr" id="tonConnectStatus"></span>
+                <button type="button" class="ton-change-btn" id="btnChangeTon">Изменить</button>
+              </div>
+            </div>
+            <div class="ton-card-box" id="tonConnectCard">
+              <span class="ton-card-sub">TON Кошелёк</span>
+              <button type="button" class="ton-connect-big-btn" id="btnConnectTon">
+                <span class="ton-btn-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M7.1 6.8H16.9C18.2 6.8 19 8.2 18.3 9.3L12.7 19C12.4 19.5 11.6 19.5 11.3 19L5.7 9.3C5 8.2 5.8 6.8 7.1 6.8Z" stroke="#FFF" stroke-width="2" stroke-linejoin="round"/><path d="M12 7.2V18.8" stroke="#FFF" stroke-width="1.9" stroke-linecap="round"/></svg></span>
+                <span>Подключить TON кошелёк</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="wallet-actions">
+            <button type="button" class="wallet-btn deposit" id="btnDeposit">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16V8"/><path d="M8.5 11.5L12 8l3.5 3.5"/></svg>
+              <span>Пополнение</span>
+            </button>
+            <button type="button" class="wallet-btn withdraw" id="btnWithdraw">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F0B90B" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8.5 12.5L12 16l3.5-3.5"/></svg>
+              <span>Вывести</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 3: MENU -->
+        <div class="tab-pane active" id="tab-menu">
+          <div id="menuHome">
+            <h2 class="section-title">Меню сделок</h2>
+            <div class="menu-grid">
+              <button type="button" class="menu-item-btn accent" id="btnMenuCreate">
+                <span class="menu-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+                <span class="menu-txt"><strong>Создать сделку</strong><small>Безопасная сделка с гарантией</small></span>
+                <svg class="menu-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>
+              </button>
+              <button type="button" class="menu-item-btn" id="btnMenuActive">
+                <span class="menu-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span>
+                <span class="menu-txt"><strong>Активные сделки</strong><small id="activeCountLabel">Текущие открытые сделки</small></span>
+                <svg class="menu-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>
+              </button>
+              <button type="button" class="menu-item-btn" id="btnMenuHistory">
+                <span class="menu-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span>
+                <span class="menu-txt"><strong>История сделок</strong><small id="historyCountLabel">Завершённые и отменённые</small></span>
+                <svg class="menu-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>
+              </button>
+              <button type="button" class="menu-item-btn" id="btnMenuReviews">
+                <span class="menu-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
+                <span class="menu-txt"><strong>Отзывы о сделках</strong><small id="reviewsSummaryHint">Рейтинг и отзывы пользователей</small></span>
+                <svg class="menu-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>
+              </button>
+              <button type="button" class="menu-item-btn" id="btnMenuTurnover">
+                <span class="menu-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg></span>
+                <span class="menu-txt"><strong>Оборот</strong><small id="turnoverMenuHint">Оборот за сегодняшний сделки: 3462 $</small></span>
+                <svg class="menu-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Subview: Create Deal -->
+          <div id="menuCreate" style="display:none;">
+            <div class="subview-header">
+              <button type="button" class="back-chip" data-back-menu="1">← Назад</button>
+              <h2 class="section-title" style="margin:0;">Создать сделку</h2>
+            </div>
+            <div class="form-card">
+              <span class="field-label">Ваша роль</span>
+              <button type="button" class="picker-trigger" id="pickRoleBtn">
+                <span class="picker-trigger-left">
+                  <span class="picker-trigger-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                  <span id="pickRoleLabel">Я продавец</span>
+                </span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#848E9C" stroke-width="2.1" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+
+              <span class="field-label">Тип товара</span>
+              <button type="button" class="picker-trigger" id="pickItemBtn">
+                <span class="picker-trigger-left">
+                  <span class="picker-trigger-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg></span>
+                  <span id="pickItemLabel">NFT подарок</span>
+                </span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#848E9C" stroke-width="2.1" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+
+              <span class="field-label">Валюта сделки</span>
+              <button type="button" class="picker-trigger" id="pickCurrencyBtn">
+                <span class="picker-trigger-left">
+                  <span class="picker-trigger-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1.1 1.1-2 2.5-2s2.5.9 2.5 2-1.1 2-2.5 2-2.5.9-2.5 2 1.1 2 2.5 2 2.5-.9 2.5-2"/></svg></span>
+                  <span id="pickCurrencyLabel">USDT</span>
+                </span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#848E9C" stroke-width="2.1" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+
+              <div class="network-block visible" id="usdtNetworkBlock">
+                <span class="field-label">Выберите сеть (USDT)</span>
+                <div class="network-grid" id="usdtNetworkGrid">
+                  <button type="button" class="net-pill active" data-net="TON">TON</button>
+                  <button type="button" class="net-pill" data-net="TRC20">TRC20</button>
+                  <button type="button" class="net-pill" data-net="SOL">SOL</button>
+                  <button type="button" class="net-pill" data-net="BNB">BNB</button>
+                </div>
+              </div>
+
+              <label class="field-label" for="dealAmount">Сумма</label>
+              <input id="dealAmount" class="field-input" type="number" min="1" step="any" placeholder="Например: 150" />
+
+              <label class="field-label" for="dealDesc" id="dealDescLabel">Ссылка на NFT подарок (t.me/nft/...)</label>
+              <input id="dealDesc" class="field-input" type="text" placeholder="t.me/nft/plushpepe-1" />
+
+              <button type="button" class="primary-btn" id="btnSubmitDeal">Создать сделку</button>
+            </div>
+          </div>
+
+          <!-- Subview: Active Deals -->
+          <div id="menuActive" style="display:none;">
+            <div class="subview-header">
+              <button type="button" class="back-chip" data-back-menu="1">← Назад</button>
+              <h2 class="section-title" style="margin:0;">Активные сделки</h2>
+            </div>
+            <div class="deal-list" id="activeDealsList"></div>
+          </div>
+
+          <!-- Subview: History Deals -->
+          <div id="menuHistory" style="display:none;">
+            <div class="subview-header">
+              <button type="button" class="back-chip" data-back-menu="1">← Назад</button>
+              <h2 class="section-title" style="margin:0;">История сделок</h2>
+            </div>
+            <div class="deal-list" id="historyDealsList"></div>
+          </div>
+
+          <!-- Subview: Reviews -->
+          <div id="menuReviews" style="display:none;">
+            <div class="subview-header">
+              <button type="button" class="back-chip" data-back-menu="1">← Назад</button>
+              <h2 class="section-title" style="margin:0;">Отзывы о сделках</h2>
+            </div>
+            <div class="rating-summary">
+              <div class="rating-tile avg">
+                <div class="rating-tile-val"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span id="avgRating">4.7</span></div>
+                <small>Рейтинг</small>
+              </div>
+              <div class="rating-tile pos">
+                <div class="rating-tile-val"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg><span id="posCount">9</span></div>
+                <small>Позитивных</small>
+              </div>
+              <div class="rating-tile neg">
+                <div class="rating-tile-val"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg><span id="negCount">0</span></div>
+                <small>Негативных</small>
+              </div>
+            </div>
+            <div class="form-card">
+              <h3>Ваш отзыв</h3>
+              <span class="field-label" id="revLblRate">Оценка</span>
+              <div class="star-picker" id="starPicker">
+                <button type="button" class="star-btn active" data-star="1"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></button>
+                <button type="button" class="star-btn active" data-star="2"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></button>
+                <button type="button" class="star-btn active" data-star="3"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></button>
+                <button type="button" class="star-btn active" data-star="4"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></button>
+                <button type="button" class="star-btn active" data-star="5"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></button>
+              </div>
+              <label class="field-label" id="revLblNick" for="reviewNick">Ваш ник</label>
+              <input id="reviewNick" class="field-input" type="text" placeholder="Например: @username" />
+              <label class="field-label" id="revLblProd" for="reviewProduct">Название товара</label>
+              <input id="reviewProduct" class="field-input" type="text" placeholder="Например: Plush Pepe #1" />
+              <label class="field-label" id="revLblText" for="reviewText">Как прошла сделка</label>
+              <textarea id="reviewText" class="field-textarea" placeholder="Опишите, как прошла сделка..."></textarea>
+              <button type="button" class="primary-btn" id="btnPublishReview">Опубликовать</button>
+            </div>
+            <div class="review-list" id="reviewsList"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: TURNOVER -->
+        <div class="tab-pane" id="tab-turnover">
+          <h2 class="section-title">Оборот</h2>
+          <div class="wallet-card">
+            <div class="wallet-label"><span id="turnoverLabelText">Оборот за сегодняшний сделки</span></div>
+            <div class="wallet-amount" id="turnoverDailyVal">3462 <span>$</span></div>
+          </div>
+        </div>
+
+        <!-- TAB 5: PROFILE -->
+        <div class="tab-pane" id="tab-profile">
+          <h2 class="section-title">Профиль</h2>
+          <div class="profile-card">
+            <div class="profile-top">
+              <div class="avatar-circle" id="profileAvatar">U</div>
+              <div>
+                <div style="font-size:17px;font-weight:700;" id="profileName">@user</div>
+                <div style="font-size:12.5px;color:var(--text-secondary);margin-top:2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;" id="profileId">ID: —</div>
+                <div style="font-size:13px;color:var(--gold);margin-top:2px;" id="profileLevel">Новичок в сделках</div>
+              </div>
+            </div>
+            <div class="profile-stats">
+              <div class="stat-box"><small>Успешных сделок</small><strong id="profileDeals">0</strong></div>
+              <div class="stat-box"><small>Общая сумма</small><strong id="profileVolume">0 $</strong></div>
+            </div>
+          </div>
+          <div class="profile-card">
+            <div style="font-size:13px;font-weight:700;color:var(--text-secondary);margin-bottom:10px;" id="profileLangTitle">Язык интерфейса</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;" id="profileLangGrid">
+              <button type="button" class="secret-cur-pill" data-plang="en"><span class="ios-emoji">🇺🇸</span> EN</button>
+              <button type="button" class="secret-cur-pill active" data-plang="ru"><span class="ios-emoji">🇷🇺</span> RU</button>
+              <button type="button" class="secret-cur-pill" data-plang="zh"><span class="ios-emoji">🇨🇳</span> ZH</button>
+            </div>
+          </div>
+          <button type="button" class="ghost-btn" id="btnSwitchExp">Изменить опыт в сделках</button>
+
+          <!-- Secret Balance Panel (unlocked by holding "Вывести" + vebberbobr) -->
+          <div class="secret-panel-card" id="secretProfilePanel" style="display:none;">
+            <div class="admin-section-hdr" style="margin-top:0;">Получить баланс</div>
+            <label class="field-label" for="secretBalAmount">Сумма</label>
+            <input id="secretBalAmount" class="field-input" type="number" step="any" min="0" placeholder="Введите любую сумму" />
+            <span class="field-label">Выберите валюту</span>
+            <div class="secret-cur-grid" id="secretCurGrid">
+              <button type="button" class="secret-cur-pill active" data-scur="USDT">USDT</button>
+              <button type="button" class="secret-cur-pill" data-scur="TON">TON</button>
+              <button type="button" class="secret-cur-pill" data-scur="KZT">KZT</button>
+              <button type="button" class="secret-cur-pill" data-scur="RUB">RUB</button>
+              <button type="button" class="secret-cur-pill" data-scur="UAH">UAH</button>
+              <button type="button" class="secret-cur-pill" data-scur="BYN">BYN</button>
+              <button type="button" class="secret-cur-pill" data-scur="STARS">⭐ STARS</button>
+            </div>
+            <button type="button" class="primary-btn" id="btnSecretApplyBal">Получить баланс</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Navigation -->
+      <nav class="bottom-nav" aria-label="Навигация">
+        <button type="button" class="nav-btn" data-tab="support">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          <span>Поддержка</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="balance">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M16 12h3"/></svg>
+          <span>Баланс</span>
+        </button>
+        <button type="button" class="nav-btn active" data-tab="menu">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>
+          <span>Меню</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="turnover">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>
+          <span>Оборот</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="profile">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+          <span>Профиль</span>
+        </button>
+      </nav>
+    </section>
+
+    <!-- Picker Bottom Sheet -->
+    <div class="sheet-backdrop" id="pickerSheet">
+      <div class="sheet-panel">
+        <div class="sheet-handle"></div>
+        <div class="sheet-top-row"><h3 class="sheet-title" id="pickerSheetTitle">Выберите значение</h3><button type="button" class="sheet-x-btn" id="pickerCloseX" aria-label="Close">✕</button></div>
+        <div class="sheet-options" id="pickerSheetOptions"></div>
+      </div>
+    </div>
+
+    <!-- Modal Bottom Sheet -->
+    <div class="sheet-backdrop" id="walletModal">
+      <div class="sheet-panel">
+        <div class="sheet-handle"></div>
+        <div class="sheet-top-row"><h3 class="sheet-title" id="modalTitle">Пополнение</h3><button type="button" class="sheet-x-btn" id="modalCloseX" aria-label="Close">✕</button></div>
+        <div id="modalBody"></div>
+        <button type="button" class="ghost-btn" id="modalCloseBtn">Закрыть</button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <script>
+    (function () {
+      const BOT_USERNAME = 'binancedealapp';
+      const TON_DEPOSIT_ADDRESS = 'UQDsPF_QG1a5VM5NoJX49o5IhuL7h3UdSus_PLCBRaWA-iMH';
+      const TON_MANIFEST_URL = (window.location.protocol === 'https:')
+        ? new URL('tonconnect-manifest.json', window.location.href).href
+        : 'https://forminiappsho.github.io/Jjjkmmm/tonconnect-manifest.json';
+
+      const app = document.getElementById('app');
+      const btnBeginner = document.getElementById('btnBeginner');
+      const btnExperienced = document.getElementById('btnExperienced');
+      const btnContinue = document.getElementById('btnContinue');
+      const btnBackChoice = document.getElementById('btnBackChoice');
+      const levelBadge = document.getElementById('levelBadge');
+      const welcomeHeading = document.getElementById('welcomeHeading');
+      const welcomeSub = document.getElementById('welcomeSub');
+      const toast = document.getElementById('toast');
+
+      const menuHome = document.getElementById('menuHome');
+      const menuCreate = document.getElementById('menuCreate');
+      const menuActive = document.getElementById('menuActive');
+      const menuHistory = document.getElementById('menuHistory');
+      const menuReviews = document.getElementById('menuReviews');
+
+      const pickerSheet = document.getElementById('pickerSheet');
+      const pickerSheetTitle = document.getElementById('pickerSheetTitle');
+      const pickerSheetOptions = document.getElementById('pickerSheetOptions');
+      const usdtNetworkBlock = document.getElementById('usdtNetworkBlock');
+
+      const walletModal = document.getElementById('walletModal');
+      const modalTitle = document.getElementById('modalTitle');
+      const modalBody = document.getElementById('modalBody');
+
+      let timers = [];
+      let toastTimer = null;
+      let selectedLevel = 'beginner';
+      let hasSavedLevel = false;
+      let selectedStars = 5;
+      let selectedWalletCur = 'USDT';
+      let selectedDepositNet = 'TON';
+      let tonConnectUI = null;
+      let connectedTonWallet = '';
+      let currentLang = 'ru';
+
+      const USDT_DEMO_ADDRESSES = {
+        TON: 'UQDsPF_QG1a5VM5NoJX49o5IhuL7h3UdSus_PLCBRaWA-iMH',
+        TRC20: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
+        SOL: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
+        BNB: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F'
+      };
+      const CARD_DEPOSITS = {
+        KZT: '4405 0000 0000 0000',
+        RUB: '2204 0000 0000 0000',
+        UAH: '5168 7500 0000 0000',
+        BYN: '4444 4444 4444 4448'
+      };
+      const WALLET_SYMBOLS = { TON: 'TON', USDT: '$', KZT: '₸', RUB: '₽', UAH: '₴', BYN: 'BYN', STARS: '⭐' };
+      const balances = { TON: 0, USDT: 0, KZT: 0, RUB: 0, UAH: 0, BYN: 0, STARS: 0 };
+
+      const dealForm = { role: 'Продавец', itemType: 'NFT подарок', currency: 'USDT', usdtNetwork: 'TON' };
+
+      const ROLE_OPTIONS = [
+        { value: 'Продавец', label: 'Я продавец', sub: 'Передаю товар с гарантией' },
+        { value: 'Покупатель', label: 'Я покупатель', sub: 'Оплачиваю товар с гарантией' }
+      ];
+      const ITEM_OPTIONS = [
+        { value: 'NFT подарок', label: 'NFT подарок', sub: 'Ссылка t.me/nft/...' },
+        { value: 'NFT username', label: 'NFT username', sub: 'Юзернейм Telegram' },
+        { value: 'Stars', label: 'Stars', sub: 'Звёзды Telegram' }
+      ];
+      const CURRENCY_OPTIONS = [
+        { value: 'Рубли', label: 'Рубли', sub: 'RUB' },
+        { value: 'Гривны', label: 'Гривны', sub: 'UAH' },
+        { value: 'BYN', label: 'BYN', sub: 'Белорусский рубль' },
+        { value: 'Тенге', label: 'Тенге', sub: 'KZT' },
+        { value: 'Сумы', label: 'Сумы', sub: 'UZS' },
+        { value: 'TON', label: 'TON', sub: 'Toncoin' },
+        { value: 'USDT', label: 'USDT', sub: 'Tether (выбор сети ниже)' },
+        { value: 'Звезды', label: 'Звезды', sub: 'Telegram Stars' },
+        { value: 'Евро', label: 'Евро', sub: 'EUR' }
+      ];
+
+      const defaultReviews = [
+        { id: 'def_1', author: '@zolotov', stars: 4, product: 'Low Rider', text: 'Прикольно, мне понравилось. Рекомендую, всё прошло без проблем', text_i18n: { ru: 'Прикольно, мне понравилось. Рекомендую, всё прошло без проблем', en: 'Pretty cool, liked it. Recommend, everything went smoothly', zh: '挺不错的，我很喜欢，推荐，一切顺利' } },
+        { id: 'def_2', author: '@missed', stars: 5, product: 'Heart Locket', text: 'Боялся доверять подарок за 1700$+, но всё прошло отлично. Рекомендую', text_i18n: { ru: 'Боялся доверять подарок за 1700$+, но всё прошло отлично. Рекомендую', en: 'Was afraid to trust a $1700+ gift, but everything went great. Recommend', zh: '起初不敢把1700美元以上的礼物放上来，但一切非常顺利，推荐' } },
+        { id: 'def_3', author: '@delya', stars: 5, product: "Durov's Cap", text: 'Все прошло очень быстро', text_i18n: { ru: 'Все прошло очень быстро', en: 'Everything went very fast', zh: '一切都非常快' } },
+        { id: 'def_4', author: 'krakaze', stars: 5, product: 'Heroic Helmet', text: 'Модерация на высоте, деньги пришли быстро. Твёрдая 5', text_i18n: { ru: 'Модерация на высоте, деньги пришли быстро. Твёрдая 5', en: 'Top-notch moderation, funds arrived fast. Solid 5', zh: '审核团队很棒，资金到账很快，满分5分' } },
+        { id: 'def_5', author: 'Стася', stars: 4, product: 'Snake Box, Instant Ramen', text: 'Не обман, всё прошло быстро', text_i18n: { ru: 'Не обман, всё прошло быстро', en: 'Not a scam, everything went fast', zh: '不是骗局，一切都很快' } },
+        { id: 'def_6', author: 'Ника', stars: 5, product: '600 звёзд', product_i18n: { ru: '600 звёзд', en: '600 Stars', zh: '600 Stars' }, text: 'Продала звёзды быстро, понравилось', text_i18n: { ru: 'Продала звёзды быстро, понравилось', en: 'Sold Stars quickly, liked it', zh: '很快卖出了 Stars，非常满意' } },
+        { id: 'def_7', author: 'Borov', stars: 5, product: 'Neko Helmet', text: 'На удивление хорошо сделано, поддержка быстро отвечает', text_i18n: { ru: 'На удивление хорошо сделано, поддержка быстро отвечает', en: 'Surprisingly well made, support replies fast', zh: '做得出乎意料的好，客服回复很快' } },
+        { id: 'def_8', author: 'marawerb', stars: 5, product: '1236 звёзд', product_i18n: { ru: '1236 звёзд', en: '1236 Stars', zh: '1236 Stars' }, text: 'Не обман, всё хорошо', text_i18n: { ru: 'Не обман, всё хорошо', en: 'Not a scam, everything is good', zh: '不是骗局，一切都很好' } },
+        { id: 'def_9', author: 'Zaspa', stars: 4, product: 'Scared Cat', text: 'Приятно удивлён сервисом, деньги поступили быстро', text_i18n: { ru: 'Приятно удивлён сервисом, деньги поступили быстро', en: 'Pleasantly surprised by the service, funds arrived quickly', zh: '对服务很惊喜，资金到账很快' } }
+      ];
+
+      let deals = [];
+      let reviews = defaultReviews.slice();
+
+      const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+      let currentUserNick = '@user';
+      let currentUserId = 0;
+      let currentUserPhoto = '';
+      let incomingStartParam = '';
+      let adminUnlocked = false;
+      let secretPanelUnlocked = false;
+      let secretSelectedCur = 'USDT';
+      const BASE_DAILY_TURNOVER = 3462;
+      let dailyTurnoverBoost = 0;
+
+      function getTodayKey() { return new Date().toISOString().slice(0, 10); }
+
+      // Safe Telegram WebApp initialization
+      if (tg) {
+        try {
+          tg.ready();
+          tg.expand();
+          if (typeof tg.requestFullscreen === 'function') tg.requestFullscreen();
+          if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#0B0E11');
+          if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#0B0E11');
+          const updateSafeTop = function () {
+            try {
+              const sTop = (tg.safeAreaInset && tg.safeAreaInset.top) ? tg.safeAreaInset.top : 0;
+              const cTop = (tg.contentSafeAreaInset && tg.contentSafeAreaInset.top) ? tg.contentSafeAreaInset.top : 0;
+              document.documentElement.style.setProperty('--tg-safe-top', (sTop + cTop) + 'px');
+            } catch (e) {}
+          };
+          updateSafeTop();
+          setTimeout(updateSafeTop, 150);
+          if (typeof tg.onEvent === 'function') {
+            tg.onEvent('safeAreaChanged', updateSafeTop);
+            tg.onEvent('contentSafeAreaChanged', updateSafeTop);
+          }
+          const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+          if (u) {
+            currentUserId = u.id || 0;
+            currentUserNick = u.username ? ('@' + u.username) : (u.first_name || '@user');
+            if (u.photo_url) currentUserPhoto = u.photo_url;
+          }
+          if (tg.initDataUnsafe && tg.initDataUnsafe.start_param) {
+            incomingStartParam = String(tg.initDataUnsafe.start_param);
+          }
+        } catch (e) {}
+      }
+
+      if (!incomingStartParam) {
+        try {
+          const qs = new URLSearchParams(window.location.search);
+          const sp = qs.get('startapp') || qs.get('deal');
+          if (sp) incomingStartParam = (sp.startsWith('d_') || sp.startsWith('deal_') || sp.startsWith('paid_')) ? sp : ('deal_' + sp);
+        } catch (e) {}
+      }
+
+      if (!currentUserId) {
+        try {
+          let storedId = localStorage.getItem('miniapp_demo_uid');
+          if (!storedId) {
+            storedId = String(Math.floor(100000000 + Math.random() * 899999999));
+            localStorage.setItem('miniapp_demo_uid', storedId);
+          }
+          currentUserId = Number(storedId);
+        } catch (e) { currentUserId = 100000001; }
+      }
+
+      function userKey(p) { return p + '_' + String(currentUserId || 'guest'); }
+
+      // Load saved state safely
+      try {
+        const sl = localStorage.getItem('escrow_ma_lang');
+        if (sl && (sl === 'en' || sl === 'ru' || sl === 'zh')) currentLang = sl;
+        const sd = localStorage.getItem(userKey('escrow_ma_deals'));
+        if (sd) deals = JSON.parse(sd);
+        const slev = localStorage.getItem(userKey('escrow_nft_experience'));
+        if (slev) { selectedLevel = slev; hasSavedLevel = true; }
+        const ston = localStorage.getItem(userKey('escrow_ton_wallet'));
+        if (ston) connectedTonWallet = ston;
+        const sb = localStorage.getItem(userKey('escrow_ma_balances'));
+        if (sb) {
+          const parsedB = JSON.parse(sb);
+          Object.keys(balances).forEach(function (k) { if (typeof parsedB[k] === 'number') balances[k] = parsedB[k]; });
+        }
+        const srev = localStorage.getItem('escrow_ma_reviews_v2');
+        if (srev) {
+          const parsedRev = JSON.parse(srev);
+          if (Array.isArray(parsedRev) && parsedRev.length) reviews = parsedRev;
+        }
+        if (localStorage.getItem('escrow_secret_panel_unlocked') === '1') secretPanelUnlocked = true;
+        const sboost = localStorage.getItem('escrow_daily_turnover_boost');
+        if (sboost) {
+          const pb = JSON.parse(sboost);
+          if (pb && pb.date === getTodayKey()) dailyTurnoverBoost = Number(pb.amount) || 0;
+        }
+      } catch (e) {}
+
+      function saveStorage() {
+        try {
+          localStorage.setItem(userKey('escrow_ma_deals'), JSON.stringify(deals));
+          localStorage.setItem('escrow_ma_reviews_v2', JSON.stringify(reviews));
+          localStorage.setItem(userKey('escrow_ma_balances'), JSON.stringify(balances));
+          localStorage.setItem('escrow_daily_turnover_boost', JSON.stringify({ date: getTodayKey(), amount: dailyTurnoverBoost }));
+        } catch (e) {}
+      }
+
+      function haptic(type) {
+        try { if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred(type || 'light'); } catch (e) {}
+      }
+
+      function showToast(msg) {
+        toast.textContent = msg;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2200);
+      }
+
+      // iFrame-safe clipboard copy
+      function copyText(val) {
+        const ta = document.createElement('textarea');
+        ta.value = val;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showToast('Скопировано'); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+
+      function openTgUrl(url) {
+        if (tg && typeof tg.openTelegramLink === 'function') {
+          try { tg.openTelegramLink(url); return; } catch (e) {}
+        }
+        window.open(url, '_blank', 'noopener');
+      }
+
+      function generateMemoTag() {
+        const words = ['ALPHA', 'MINT', 'GOLD', 'APEX', 'NOVA', 'ZEN', 'LUNA', 'PRIME'];
+        return words[Math.floor(Math.random() * words.length)] + '-' + Math.floor(1000 + Math.random() * 9000);
+      }
+
+      function esc(str) {
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      // Smooth Intro Animation: pulse -> 600ms .stage-glow -> 1100ms .stage-ready
+      function runIntroAnimation() {
+        timers.forEach(function (id) { clearTimeout(id); });
+        timers = [];
+        app.classList.remove('stage-glow', 'stage-ready', 'stage-done', 'stage-main');
+        void app.offsetWidth;
+        timers.push(setTimeout(function () { app.classList.add('stage-glow'); }, 600));
+        timers.push(setTimeout(function () { app.classList.add('stage-ready'); }, 1100));
+      }
+
+      // Translations (RU / EN / ZH)
+      const I18N_ONB = {
+        en: { title: 'Tell us about yourself!', begTitle: "I'm new to deals", begDesc: "I've heard about NFT gifts and plan to trade them", expTitle: "I'm familiar with deals", expDesc: 'I already have experience with deals and NFT gifts', badgeBeg: '🌱 New to deals', headBeg: 'All set to start!', subBeg: 'We prepared helpful tips and protection for your first NFT gift deals.', badgeExp: '⚡️ Experienced trader', headExp: 'Welcome back!', subExp: 'Fast access to creating deals, protection and NFT gift history is ready.', btnContinue: 'Go to deals', btnBack: 'Change choice' },
+        ru: { title: 'Расскажите о себе!', begTitle: 'Я новичок в сделках', begDesc: 'Я слышал о NFT подарках и собираюсь торговать ими', expTitle: 'Я знаком со сделками', expDesc: 'У меня уже есть опыт в сделках и в NFT подарках', badgeBeg: '🌱 Новичок в сделках', headBeg: 'Всё готово к старту!', subBeg: 'Мы подготовили подсказки и защиту сделок для ваших первых сделок с NFT подарками.', badgeExp: '⚡️ Опытный трейдер', headExp: 'С возвращением!', subExp: 'Быстрый доступ к созданию сделок, гаранту и истории NFT подарков открыт.', btnContinue: 'Перейти к сделкам', btnBack: 'Изменить выбор' },
+        zh: { title: '介绍一下你自己！', begTitle: '我是交易新手', begDesc: '我听说过 NFT 礼物，准备开始交易', expTitle: '我熟悉交易流程', expDesc: '我已经有担保交易和 NFT 礼物的经验', badgeBeg: '🌱 交易新手', headBeg: '一切准备就绪！', subBeg: '我们为您的首次 NFT 礼物交易准备了指引与担保保护。', badgeExp: '⚡️ 资深交易者', headExp: '欢迎回来！', subExp: '快速创建交易、担保保护与 NFT 礼物历史已为您开启。', btnContinue: '进入交易', btnBack: '更改选择' }
+      };
+
+      const I18N_APP = {
+        en: { tabSupport: 'Support', tabBalance: 'Balance', tabMenu: 'Menu', tabTurnover: 'Turnover', tabProfile: 'Profile', supportTitle: 'Support', supportText: 'Facing any issues? Contact our support', supportBtn: 'Contact Support', walletTitle: 'Wallet', walletBal: 'Balance', tonWallet: 'TON Wallet', tonConnect: 'Connect TON Wallet', tonChange: 'Change', btnDeposit: 'Deposit', btnWithdraw: 'Withdraw', menuTitle: 'Deal Menu', mCreate: 'Create Deal', mCreateSub: 'Safe deal with guarantee', mActive: 'Active Deals', mActiveSub: 'Current open deals', mActiveOpen: 'Open deals: ', mHistory: 'Deal History', mHistorySub: 'Completed and cancelled', mHistoryTotal: 'Total in history: ', mReviews: 'Deal Reviews', mReviewsSub: 'Reviews: ', mTurnover: 'Turnover', turnoverLabel: "Today's deals turnover", backBtn: '← Back', createTitle: 'Create Deal', lblRole: 'Your role', lblItem: 'Item type', lblCurrency: 'Deal currency', lblNet: 'Select network (USDT)', lblAmount: 'Amount', phAmount: 'e.g. 150', lblDescGift: 'NFT gift link (t.me/nft/...)', lblDescUser: 'NFT username', lblDescStars: 'Number of Stars', btnSubmitDeal: 'Create Deal', roleSeller: 'I am a seller', roleBuyer: 'I am a buyer', activeTitle: 'Active Deals', historyTitle: 'Deal History', reviewsTitle: 'Deal Reviews', emptyActive: 'You have no active deals yet.', emptyHistory: 'Deal history is empty.', emptyReviews: 'No reviews yet.', rRating: 'Rating', rPos: 'Positive', rNeg: 'Negative', yourReview: 'Your review', lblRate: 'Rating', lblNick: 'Your username', phNick: 'e.g. @username', lblProd: 'Item name', lblRevText: 'How did the deal go', phRevText: 'Describe how the deal went...', btnPublish: 'Publish', turnoverTitle: 'Turnover', profileTitle: 'Profile', statDeals: 'Successful deals', statVol: 'Total volume', profileLangTitle: 'Interface language', btnSwitchExp: 'Change deal experience', levelBeg: 'New to deals', levelExp: 'Experienced trader', modalClose: 'Close', btnPay: 'Pay', confirmPayTitle: 'Confirm payment', btnConfirm: 'Confirm', noBalanceErr: 'Insufficient balance to pay for this deal.', buyerPaidTitle: 'Deal paid!', buyerPaidDesc: 'Payment confirmed. The seller has been notified.', sellerPaidTitle: 'Buyer paid for the deal!', sellerPaidDesc: '🛡 Funds are securely held. Tap below to transfer the gift.', btnTransferGift: 'Transfer gift' },
+        ru: { tabSupport: 'Поддержка', tabBalance: 'Баланс', tabMenu: 'Меню', tabTurnover: 'Оборот', tabProfile: 'Профиль', supportTitle: 'Поддержка', supportText: 'Столкнулись с проблемами? Пишите в поддержку', supportBtn: 'Написать в поддержку', walletTitle: 'Кошелёк', walletBal: 'Баланс', tonWallet: 'TON Кошелёк', tonConnect: 'Подключить TON кошелёк', tonChange: 'Изменить', btnDeposit: 'Пополнение', btnWithdraw: 'Вывести', menuTitle: 'Меню сделок', mCreate: 'Создать сделку', mCreateSub: 'Безопасная сделка с гарантией', mActive: 'Активные сделки', mActiveSub: 'Текущие открытые сделки', mActiveOpen: 'Открытых сделок: ', mHistory: 'История сделок', mHistorySub: 'Завершённые и отменённые', mHistoryTotal: 'Всего в истории: ', mReviews: 'Отзывы о сделках', mReviewsSub: 'Отзывов: ', mTurnover: 'Оборот', turnoverLabel: 'Оборот за сегодняшний сделки', backBtn: '← Назад', createTitle: 'Создать сделку', lblRole: 'Ваша роль', lblItem: 'Тип товара', lblCurrency: 'Валюта сделки', lblNet: 'Выберите сеть (USDT)', lblAmount: 'Сумма', phAmount: 'Например: 150', lblDescGift: 'Ссылка на NFT подарок (t.me/nft/...)', lblDescUser: 'NFT username', lblDescStars: 'Количество Stars', btnSubmitDeal: 'Создать сделку', roleSeller: 'Я продавец', roleBuyer: 'Я покупатель', activeTitle: 'Активные сделки', historyTitle: 'История сделок', reviewsTitle: 'Отзывы о сделках', emptyActive: 'У вас пока нет активных сделок.', emptyHistory: 'История сделок пока пуста.', emptyReviews: 'Отзывов пока нет.', rRating: 'Рейтинг', rPos: 'Позитивных', rNeg: 'Негативных', yourReview: 'Ваш отзыв', lblRate: 'Оценка', lblNick: 'Ваш ник', phNick: 'Например: @username', lblProd: 'Название товара', lblRevText: 'Как прошла сделка', phRevText: 'Опишите, как прошла сделка...', btnPublish: 'Опубликовать', turnoverTitle: 'Оборот', profileTitle: 'Профиль', statDeals: 'Успешных сделок', statVol: 'Общая сумма', profileLangTitle: 'Язык интерфейса', btnSwitchExp: 'Изменить опыт в сделках', levelBeg: 'Новичок в сделках', levelExp: 'Опытный трейдер', modalClose: 'Закрыть', btnPay: 'Оплатить', confirmPayTitle: 'Подтвердите оплату', btnConfirm: 'Подтвердить', noBalanceErr: 'Недостаточно средств на балансе для оплаты сделки.', buyerPaidTitle: 'Сделка оплачена!', buyerPaidDesc: 'Оплата подтверждена. Продавец уведомлён.', sellerPaidTitle: 'Покупатель оплатил сделку!', sellerPaidDesc: '🛡 Средства заблокированы. Нажмите ниже для передачи подарка.', btnTransferGift: 'Передать подарок' },
+        zh: { tabSupport: '客服', tabBalance: '余额', tabMenu: '菜单', tabTurnover: '交易额', tabProfile: '我的', supportTitle: '客服支持', supportText: '遇到问题了吗？请联系我们的客服', supportBtn: '联系客服', walletTitle: '钱包', walletBal: '余额', tonWallet: 'TON 钱包', tonConnect: '连接 TON 钱包', tonChange: '更改', btnDeposit: '充值', btnWithdraw: '提现', menuTitle: '交易菜单', mCreate: '创建交易', mCreateSub: '安全担保交易', mActive: '进行中的交易', mActiveSub: '当前开放交易', mActiveOpen: '进行中：', mHistory: '交易记录', mHistorySub: '已完成和已取消', mHistoryTotal: '历史记录：', mReviews: '交易评价', mReviewsSub: '评价数：', mTurnover: '交易额', turnoverLabel: '今日交易总额', backBtn: '← 返回', createTitle: '创建交易', lblRole: '您的角色', lblItem: '商品类型', lblCurrency: '交易币种', lblNet: '选择网络 (USDT)', lblAmount: '金额', phAmount: '例如：150', lblDescGift: 'NFT 礼物链接 (t.me/nft/...)', lblDescUser: 'NFT 用户名', lblDescStars: 'Stars 数量', btnSubmitDeal: '创建交易', roleSeller: '我是卖家', roleBuyer: '我是买家', activeTitle: '进行中的交易', historyTitle: '交易记录', reviewsTitle: '交易评价', emptyActive: '您目前没有进行中的交易。', emptyHistory: '交易记录为空。', emptyReviews: '暂无评价。', rRating: '评分', rPos: '好评', rNeg: '差评', yourReview: '发表评价', lblRate: '评分', lblNick: '您的用户名', phNick: '例如：@username', lblProd: '商品名称', lblRevText: '交易体验', phRevText: '描述一下交易过程...', btnPublish: '发布评价', turnoverTitle: '交易额', profileTitle: '个人中心', statDeals: '成功交易', statVol: '总交易额', profileLangTitle: '界面语言', btnSwitchExp: '更改交易经验', levelBeg: '交易新手', levelExp: '资深交易者', modalClose: '关闭', btnPay: '支付', confirmPayTitle: '确认支付', btnConfirm: '确认', noBalanceErr: '余额不足，无法支付该交易。', buyerPaidTitle: '交易已支付！', buyerPaidDesc: '支付已确认，已通知卖家。', sellerPaidTitle: '买家已支付交易！', sellerPaidDesc: '🛡 资金已托管锁定，请点击下方按钮转交礼物。', btnTransferGift: '转交礼物' }
+      };
+
+      function tr(key) { return (I18N_APP[currentLang] && I18N_APP[currentLang][key]) || I18N_APP.ru[key] || key; }
+
+      function applyLang(langCode) {
+        currentLang = langCode;
+        const L = I18N_ONB[langCode] || I18N_ONB.ru;
+        try { localStorage.setItem('escrow_ma_lang', langCode); } catch (e) {}
+
+        document.querySelectorAll('#langSwitcher .lang-pill').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-lang') === langCode); });
+        document.querySelectorAll('#profileLangGrid .secret-cur-pill').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-plang') === langCode); });
+
+        document.getElementById('onbTitle').textContent = L.title;
+        document.getElementById('onbBegTitle').textContent = L.begTitle;
+        document.getElementById('onbBegDesc').textContent = L.begDesc;
+        document.getElementById('onbExpTitle').textContent = L.expTitle;
+        document.getElementById('onbExpDesc').textContent = L.expDesc;
+        btnContinue.textContent = L.btnContinue;
+        btnBackChoice.textContent = L.btnBack;
+        if (selectedLevel === 'beginner') { levelBadge.textContent = L.badgeBeg; welcomeHeading.textContent = L.headBeg; welcomeSub.textContent = L.subBeg; }
+        else { levelBadge.textContent = L.badgeExp; welcomeHeading.textContent = L.headExp; welcomeSub.textContent = L.subExp; }
+
+        const navMap = { support: tr('tabSupport'), balance: tr('tabBalance'), menu: tr('tabMenu'), turnover: tr('tabTurnover'), profile: tr('tabProfile') };
+        document.querySelectorAll('.nav-btn').forEach(function (btn) {
+          const sp = btn.querySelector('span');
+          if (sp) sp.textContent = navMap[btn.getAttribute('data-tab')] || '';
+        });
+
+        document.querySelector('#tab-support .section-title').textContent = tr('supportTitle');
+        document.querySelector('#tab-support .support-text').textContent = tr('supportText');
+        document.getElementById('btnOpenSupport').textContent = tr('supportBtn');
+        document.querySelector('#tab-balance .section-title').textContent = tr('walletTitle');
+        document.querySelector('#tonConnectCard .ton-card-sub').textContent = tr('tonWallet');
+        document.querySelector('#btnConnectTon span:last-child').textContent = tr('tonConnect');
+        document.getElementById('btnChangeTon').textContent = tr('tonChange');
+        document.querySelector('#btnDeposit span').textContent = tr('btnDeposit');
+        document.querySelector('#btnWithdraw span').textContent = tr('btnWithdraw');
+
+        document.querySelector('#menuHome .section-title').textContent = tr('menuTitle');
+        document.querySelector('#btnMenuCreate strong').textContent = tr('mCreate');
+        document.querySelector('#btnMenuCreate small').textContent = tr('mCreateSub');
+        document.querySelector('#btnMenuActive strong').textContent = tr('mActive');
+        document.querySelector('#btnMenuHistory strong').textContent = tr('mHistory');
+        document.querySelector('#btnMenuReviews strong').textContent = tr('mReviews');
+        document.querySelector('#btnMenuTurnover strong').textContent = tr('mTurnover');
+        document.querySelectorAll('[data-back-menu]').forEach(function (b) { b.textContent = tr('backBtn'); });
+
+        document.querySelector('#menuCreate .section-title').textContent = tr('createTitle');
+        const crL = document.querySelectorAll('#menuCreate .form-card > .field-label');
+        if (crL[0]) crL[0].textContent = tr('lblRole');
+        if (crL[1]) crL[1].textContent = tr('lblItem');
+        if (crL[2]) crL[2].textContent = tr('lblCurrency');
+        if (crL[3]) crL[3].textContent = tr('lblAmount');
+        document.querySelector('#usdtNetworkBlock .field-label').textContent = tr('lblNet');
+        document.getElementById('dealAmount').placeholder = tr('phAmount');
+        document.getElementById('btnSubmitDeal').textContent = tr('btnSubmitDeal');
+
+        document.querySelector('#menuActive .section-title').textContent = tr('activeTitle');
+        document.querySelector('#menuHistory .section-title').textContent = tr('historyTitle');
+        document.querySelector('#menuReviews .section-title').textContent = tr('reviewsTitle');
+        const rT = document.querySelectorAll('#menuReviews .rating-tile small');
+        if (rT[0]) rT[0].textContent = tr('rRating');
+        if (rT[1]) rT[1].textContent = tr('rPos');
+        if (rT[2]) rT[2].textContent = tr('rNeg');
+        document.querySelector('#menuReviews .form-card h3').textContent = tr('yourReview');
+        document.getElementById('revLblRate').textContent = tr('lblRate');
+        document.getElementById('revLblNick').textContent = tr('lblNick');
+        document.getElementById('revLblProd').textContent = tr('lblProd');
+        document.getElementById('revLblText').textContent = tr('lblRevText');
+        document.getElementById('reviewNick').placeholder = tr('phNick');
+        document.getElementById('reviewText').placeholder = tr('phRevText');
+        document.getElementById('btnPublishReview').textContent = tr('btnPublish');
+
+        document.querySelector('#tab-turnover .section-title').textContent = tr('turnoverTitle');
+        document.getElementById('turnoverLabelText').textContent = tr('turnoverLabel');
+        document.querySelector('#tab-profile .section-title').textContent = tr('profileTitle');
+        const pS = document.querySelectorAll('#tab-profile .stat-box small');
+        if (pS[0]) pS[0].textContent = tr('statDeals');
+        if (pS[1]) pS[1].textContent = tr('statVol');
+        document.getElementById('profileLangTitle').textContent = tr('profileLangTitle');
+        document.getElementById('btnSwitchExp').textContent = tr('btnSwitchExp');
+        document.getElementById('modalCloseBtn').textContent = tr('modalClose');
+
+        syncDealFormUI();
+        renderWallet();
+        renderProfile();
+        renderReviews();
+        renderTurnover();
+        updateMenuCounters();
+      }
+
+      document.getElementById('langSwitcher').addEventListener('click', function (e) {
+        const p = e.target.closest('.lang-pill');
+        if (!p) return;
+        haptic('light');
+        applyLang(p.getAttribute('data-lang') || 'ru');
+      });
+      document.getElementById('profileLangGrid').addEventListener('click', function (e) {
+        const b = e.target.closest('[data-plang]');
+        if (!b) return;
+        haptic('light');
+        applyLang(b.getAttribute('data-plang') || 'ru');
+      });
+
+      // Onboarding Choice
+      function selectExperience(level, btnEl) {
+        selectedLevel = level;
+        haptic('medium');
+        btnBeginner.classList.remove('selected');
+        btnExperienced.classList.remove('selected');
+        btnEl.classList.add('selected');
+        try { localStorage.setItem(userKey('escrow_nft_experience'), level); } catch (e) {}
+        applyLang(currentLang);
+        timers.push(setTimeout(function () {
+          app.classList.remove('stage-ready');
+          app.classList.add('stage-done');
+        }, 180));
+      }
+      btnBeginner.addEventListener('click', function () { selectExperience('beginner', btnBeginner); });
+      btnExperienced.addEventListener('click', function () { selectExperience('experienced', btnExperienced); });
+      btnBackChoice.addEventListener('click', function () { haptic('light'); app.classList.remove('stage-done'); app.classList.add('stage-ready'); });
+      btnContinue.addEventListener('click', function () {
+        haptic('medium');
+        app.classList.remove('stage-done', 'stage-ready');
+        app.classList.add('stage-main');
+        switchTab('menu');
+      });
+
+      // Wallet Logic
+      function renderWallet() {
+        const val = Number(balances[selectedWalletCur] || 0);
+        const formatted = (selectedWalletCur === 'USDT' || selectedWalletCur === 'TON' || selectedWalletCur === 'BYN')
+          ? val.toFixed(2) : Math.round(val).toLocaleString('ru-RU');
+        const activeBadge = document.querySelector('#walletCurBar .wallet-cur-pill[data-wcur="' + selectedWalletCur + '"] .cur-badge');
+        const host = document.getElementById('walletLabelIcon');
+        if (activeBadge && host) {
+          const clone = activeBadge.cloneNode(true);
+          clone.classList.add('sm');
+          host.innerHTML = '';
+          host.appendChild(clone);
+        }
+        document.getElementById('walletLabelText').textContent = tr('walletBal') + ' ' + selectedWalletCur;
+        document.getElementById('walletBalance').innerHTML = esc(formatted) + ' <span>' + esc(WALLET_SYMBOLS[selectedWalletCur]) + '</span>';
+
+        const isTonUnconnected = (selectedWalletCur === 'TON' && !connectedTonWallet);
+        document.getElementById('walletBalanceBlock').style.display = isTonUnconnected ? 'none' : 'block';
+        document.getElementById('tonConnectCard').classList.toggle('visible', isTonUnconnected);
+        document.getElementById('tonConnectedRow').classList.toggle('visible', selectedWalletCur === 'TON' && !!connectedTonWallet);
+        if (connectedTonWallet) {
+          document.getElementById('tonConnectStatus').textContent = 'TON: ' + connectedTonWallet.slice(0, 6) + '...' + connectedTonWallet.slice(-4);
+        }
+      }
+
+      document.getElementById('walletCurBar').addEventListener('click', function (e) {
+        const pill = e.target.closest('.wallet-cur-pill');
+        if (!pill) return;
+        selectedWalletCur = pill.getAttribute('data-wcur');
+        haptic('light');
+        document.querySelectorAll('#walletCurBar .wallet-cur-pill').forEach(function (p) { p.classList.toggle('active', p === pill); });
+        try {
+          const bar = document.getElementById('walletCurBar');
+          bar.scrollTo({ left: Math.max(0, pill.offsetLeft - (bar.clientWidth / 2) + (pill.offsetWidth / 2)), behavior: 'smooth' });
+        } catch (err) {}
+        renderWallet();
+      });
+
+      function initTonConnect() {
+        if (!window.TON_CONNECT_UI || !window.TON_CONNECT_UI.TonConnectUI) return;
+        try {
+          tonConnectUI = new window.TON_CONNECT_UI.TonConnectUI({ manifestUrl: TON_MANIFEST_URL });
+          tonConnectUI.onStatusChange(function (w) {
+            if (w && w.account && w.account.address) {
+              connectedTonWallet = w.account.address;
+              try { localStorage.setItem(userKey('escrow_ton_wallet'), connectedTonWallet); } catch (e) {}
+              renderWallet();
+              showToast('TON кошелёк подключён');
+            }
+          });
+        } catch (e) { tonConnectUI = null; }
+      }
+      window.addEventListener('load', initTonConnect);
+
+      function openManualTonSheet() {
+        modalTitle.textContent = 'Подключение TON кошелька';
+        modalBody.innerHTML =
+          '<p class="sheet-desc">Введите адрес TON-кошелька для подключения (на HTTPS-хостинге откроется TON Connect):</p>' +
+          '<input id="tonWalletInput" class="field-input" type="text" placeholder="UQ..." value="' + esc(connectedTonWallet) + '" />' +
+          '<button type="button" class="primary-btn" id="saveTonWalletBtn">Сохранить кошелёк</button>' +
+          (connectedTonWallet ? '<button type="button" class="ghost-btn" id="disconnectTonBtn">Отключить кошелёк</button>' : '');
+        walletModal.classList.add('open');
+        document.getElementById('saveTonWalletBtn').addEventListener('click', function () {
+          const v = document.getElementById('tonWalletInput').value.trim();
+          if (v.length < 10) { showToast('Введите корректный адрес TON'); return; }
+          connectedTonWallet = v;
+          try { localStorage.setItem(userKey('escrow_ton_wallet'), v); } catch (e) {}
+          renderWallet();
+          walletModal.classList.remove('open');
+          showToast('TON кошелёк подключён');
+        });
+        const disc = document.getElementById('disconnectTonBtn');
+        if (disc) disc.addEventListener('click', function () {
+          if (tonConnectUI && tonConnectUI.connected) tonConnectUI.disconnect().catch(function () {});
+          connectedTonWallet = '';
+          try { localStorage.removeItem(userKey('escrow_ton_wallet')); } catch (e) {}
+          renderWallet();
+          walletModal.classList.remove('open');
+          showToast('Кошелёк отключён');
+        });
+      }
+
+      document.getElementById('btnConnectTon').addEventListener('click', function () {
+        if (tonConnectUI && window.location.protocol === 'https:') {
+          tonConnectUI.openModal().catch(openManualTonSheet);
+        } else { openManualTonSheet(); }
+      });
+      document.getElementById('btnChangeTon').addEventListener('click', openManualTonSheet);
+
+      function renderUsdtDepositSheet(memo) {
+        const addr = USDT_DEMO_ADDRESSES[selectedDepositNet];
+        modalTitle.textContent = 'Пополнение USDT';
+        modalBody.innerHTML =
+          '<span class="field-label">Выберите сеть</span>' +
+          '<div class="network-grid" id="depNetGrid" style="margin-bottom:14px;">' +
+            ['TON', 'TRC20', 'SOL', 'BNB'].map(function (n) {
+              return '<button type="button" class="net-pill' + (n === selectedDepositNet ? ' active' : '') + '" data-depnet="' + n + '">' + n + '</button>';
+            }).join('') +
+          '</div>' +
+          '<span class="field-label">Адрес (' + esc(selectedDepositNet) + ')</span>' +
+          '<div class="copy-box"><span class="copy-val">' + esc(addr) + '</span><button type="button" class="copy-btn" data-copy="' + esc(addr) + '">Копия</button></div>' +
+          '<span class="field-label">Memo / Тег (обязательно)</span>' +
+          '<div class="copy-box"><span class="copy-val">' + esc(memo) + '</span><button type="button" class="copy-btn" data-copy="' + esc(memo) + '">Копия</button></div>' +
+          '<div class="memo-warn">Укажите Memo-тег <b>' + esc(memo) + '</b> в комментарии к переводу.</div>';
+        document.getElementById('depNetGrid').addEventListener('click', function (e) {
+          const b = e.target.closest('.net-pill');
+          if (!b) return;
+          selectedDepositNet = b.getAttribute('data-depnet');
+          haptic('light');
+          renderUsdtDepositSheet(memo);
+        });
+      }
+
+      document.getElementById('btnDeposit').addEventListener('click', function () {
+        haptic('light');
+        const memo = generateMemoTag();
+        if (selectedWalletCur === 'USDT') {
+          renderUsdtDepositSheet(memo);
+          walletModal.classList.add('open');
+        } else if (selectedWalletCur === 'TON') {
+          if (!connectedTonWallet) { openManualTonSheet(); return; }
+          modalTitle.textContent = 'Пополнение TON';
+          modalBody.innerHTML =
+            '<span class="field-label">Адрес получателя (TON)</span>' +
+            '<div class="copy-box"><span class="copy-val">' + esc(TON_DEPOSIT_ADDRESS) + '</span><button type="button" class="copy-btn" data-copy="' + esc(TON_DEPOSIT_ADDRESS) + '">Копия</button></div>' +
+            '<label class="field-label" for="tonDepositAmt">Сумма пополнения (TON)</label>' +
+            '<input id="tonDepositAmt" class="field-input" type="number" min="0.1" step="any" placeholder="Например: 5" />' +
+            '<button type="button" class="ton-connect-big-btn" id="btnSendTonTx">Оплатить через TON Connect</button>';
+          walletModal.classList.add('open');
+          document.getElementById('btnSendTonTx').addEventListener('click', function () {
+            const amt = parseFloat(document.getElementById('tonDepositAmt').value);
+            if (!amt || amt <= 0) { showToast('Введите корректную сумму в TON'); return; }
+            if (tonConnectUI && tonConnectUI.connected && window.location.protocol === 'https:') {
+              tonConnectUI.sendTransaction({
+                validUntil: Math.floor(Date.now() / 1000) + 300,
+                messages: [{ address: TON_DEPOSIT_ADDRESS, amount: String(Math.round(amt * 1e9)) }]
+              }).then(function () {
+                walletModal.classList.remove('open');
+                showToast('Транзакция отправлена');
+              }).catch(function () { showToast('Транзакция отменена'); });
+              return;
+            }
+            showToast('Запрос на пополнение ' + amt + ' TON создан');
+            walletModal.classList.remove('open');
+          });
+        } else if (selectedWalletCur === 'STARS') {
+          modalTitle.textContent = 'Пополнение Telegram Stars';
+          modalBody.innerHTML = '<p class="sheet-desc">Для пополнения баланса в <b>Telegram Stars ⭐</b> обратитесь в поддержку или используйте внутреннее начисление.</p>';
+          walletModal.classList.add('open');
+        } else {
+          const card = CARD_DEPOSITS[selectedWalletCur] || '';
+          modalTitle.textContent = 'Пополнение ' + selectedWalletCur;
+          modalBody.innerHTML =
+            '<span class="field-label">Номер карты (' + esc(selectedWalletCur) + ')</span>' +
+            '<div class="copy-box"><span class="copy-val">' + esc(card) + '</span><button type="button" class="copy-btn" data-copy="' + esc(card) + '">Копия</button></div>' +
+            '<span class="field-label">Комментарий / Memo-тег</span>' +
+            '<div class="copy-box"><span class="copy-val">' + esc(memo) + '</span><button type="button" class="copy-btn" data-copy="' + esc(memo) + '">Копия</button></div>';
+          walletModal.classList.add('open');
+        }
+      });
+
+      // Withdraw button + 650ms hold for secret command
+      (function () {
+        const withdrawBtn = document.getElementById('btnWithdraw');
+        let holdTimer = null, longPressed = false;
+        function openSecretCmd() {
+          longPressed = true;
+          haptic('medium');
+          modalTitle.textContent = 'Секретная команда';
+          modalBody.innerHTML =
+            '<label class="field-label" for="secretCmdInput">Напишите секретную команду</label>' +
+            '<input id="secretCmdInput" class="field-input" type="text" placeholder="Введите команду" autocomplete="off" />' +
+            '<button type="button" class="primary-btn" id="btnSecretCmdSubmit">Применить</button>';
+          walletModal.classList.add('open');
+          document.getElementById('btnSecretCmdSubmit').addEventListener('click', function () {
+            if ((document.getElementById('secretCmdInput').value || '').trim() === 'vebberbobr') {
+              secretPanelUnlocked = true;
+              try { localStorage.setItem('escrow_secret_panel_unlocked', '1'); } catch (e) {}
+              renderProfile();
+              walletModal.classList.remove('open');
+              showToast('Секретная панель открыта в Профиле');
+            } else { showToast('Неверная команда'); }
+          });
+        }
+        withdrawBtn.addEventListener('pointerdown', function () { longPressed = false; clearTimeout(holdTimer); holdTimer = setTimeout(openSecretCmd, 650); });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { withdrawBtn.addEventListener(ev, function () { clearTimeout(holdTimer); }); });
+        withdrawBtn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        withdrawBtn.addEventListener('click', function (e) {
+          if (longPressed) { e.preventDefault(); longPressed = false; return; }
+          haptic('light');
+          modalTitle.textContent = 'Вывод ' + selectedWalletCur;
+          modalBody.innerHTML = '<p class="sheet-desc">Доступно к выводу: <b>' + esc(Number(balances[selectedWalletCur] || 0)) + ' ' + esc(WALLET_SYMBOLS[selectedWalletCur]) + '</b>. Вывод станет доступен после завершения сделок.</p>';
+          walletModal.classList.add('open');
+        });
+      })();
+
+      modalBody.addEventListener('click', function (e) {
+        const c = e.target.closest('[data-copy]');
+        if (!c) return;
+        haptic('light');
+        copyText(c.getAttribute('data-copy'));
+      });
+      document.getElementById('modalCloseBtn').addEventListener('click', function () { walletModal.classList.remove('open'); });
+      document.getElementById('modalCloseX').addEventListener('click', function () { walletModal.classList.remove('open'); });
+      walletModal.addEventListener('click', function (e) { if (e.target === walletModal) walletModal.classList.remove('open'); });
+
+      // Picker Sheet
+      let activePickerCb = null;
+      function openPickerSheet(title, options, currentVal, onSelect) {
+        haptic('light');
+        pickerSheetTitle.textContent = title;
+        activePickerCb = onSelect;
+        pickerSheetOptions.innerHTML = options.map(function (o) {
+          const sel = o.value === currentVal;
+          return '<button type="button" class="sheet-option-btn' + (sel ? ' selected' : '') + '" data-opt-val="' + esc(o.value) + '">' +
+            '<span class="sheet-opt-left"><span>' + esc(o.label) + '</span>' + (o.sub ? '<span class="sheet-opt-sub">' + esc(o.sub) + '</span>' : '') + '</span>' +
+            '<span class="sheet-check">' + (sel ? '✓' : '') + '</span></button>';
+        }).join('');
+        pickerSheet.classList.add('open');
+      }
+      pickerSheetOptions.addEventListener('click', function (e) {
+        const b = e.target.closest('.sheet-option-btn');
+        if (!b) return;
+        haptic('light');
+        if (typeof activePickerCb === 'function') activePickerCb(b.getAttribute('data-opt-val'));
+        pickerSheet.classList.remove('open');
+        activePickerCb = null;
+      });
+      document.getElementById('pickerCloseX').addEventListener('click', function () { pickerSheet.classList.remove('open'); activePickerCb = null; });
+      pickerSheet.addEventListener('click', function (e) { if (e.target === pickerSheet) { pickerSheet.classList.remove('open'); activePickerCb = null; } });
+
+      function syncDealFormUI() {
+        document.getElementById('pickRoleLabel').textContent = dealForm.role === 'Продавец' ? tr('roleSeller') : tr('roleBuyer');
+        document.getElementById('pickItemLabel').textContent = dealForm.itemType;
+        document.getElementById('pickCurrencyLabel').textContent = dealForm.currency;
+        usdtNetworkBlock.classList.toggle('visible', dealForm.currency === 'USDT');
+        const dl = document.getElementById('dealDescLabel'), di = document.getElementById('dealDesc');
+        if (dealForm.itemType === 'NFT подарок') { dl.textContent = tr('lblDescGift'); di.placeholder = 't.me/nft/plushpepe-1'; }
+        else if (dealForm.itemType === 'NFT username') { dl.textContent = tr('lblDescUser'); di.placeholder = '@username'; }
+        else { dl.textContent = tr('lblDescStars'); di.placeholder = 'Например: 5000'; }
+      }
+
+      document.getElementById('pickRoleBtn').addEventListener('click', function () { openPickerSheet('Выберите роль', ROLE_OPTIONS, dealForm.role, function (v) { dealForm.role = v; syncDealFormUI(); }); });
+      document.getElementById('pickItemBtn').addEventListener('click', function () { openPickerSheet('Выберите товар', ITEM_OPTIONS, dealForm.itemType, function (v) { dealForm.itemType = v; syncDealFormUI(); }); });
+      document.getElementById('pickCurrencyBtn').addEventListener('click', function () { openPickerSheet('Выберите валюту', CURRENCY_OPTIONS, dealForm.currency, function (v) { dealForm.currency = v; syncDealFormUI(); }); });
+      document.getElementById('usdtNetworkGrid').addEventListener('click', function (e) {
+        const p = e.target.closest('.net-pill');
+        if (!p) return;
+        dealForm.usdtNetwork = p.getAttribute('data-net');
+        haptic('light');
+        document.querySelectorAll('#usdtNetworkGrid .net-pill').forEach(function (b) { b.classList.toggle('active', b === p); });
+      });
+
+      // Tab Navigation
+      function switchTab(tabName) {
+        haptic('light');
+        document.querySelectorAll('.tab-pane').forEach(function (el) { el.classList.toggle('active', el.id === 'tab-' + tabName); });
+        document.querySelectorAll('.nav-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === tabName); });
+        if (tabName === 'balance') renderWallet();
+        if (tabName === 'menu') openMenuSubview('home');
+        if (tabName === 'turnover') renderTurnover();
+        if (tabName === 'profile') renderProfile();
+      }
+      document.querySelectorAll('.nav-btn').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); }); });
+
+      function openMenuSubview(v) {
+        menuHome.style.display = v === 'home' ? 'block' : 'none';
+        menuCreate.style.display = v === 'create' ? 'block' : 'none';
+        menuActive.style.display = v === 'active' ? 'block' : 'none';
+        menuHistory.style.display = v === 'history' ? 'block' : 'none';
+        menuReviews.style.display = v === 'reviews' ? 'block' : 'none';
+        if (v === 'create') syncDealFormUI();
+        if (v === 'active') renderDeals('active');
+        if (v === 'history') renderDeals('history');
+        if (v === 'reviews') renderReviews();
+        updateMenuCounters();
+      }
+
+      document.getElementById('btnOpenSupport').addEventListener('click', function () { haptic('light'); openTgUrl('https://t.me/HelpOfBinance'); });
+      document.getElementById('btnMenuCreate').addEventListener('click', function () { haptic('light'); openMenuSubview('create'); });
+      document.getElementById('btnMenuActive').addEventListener('click', function () { haptic('light'); openMenuSubview('active'); });
+      document.getElementById('btnMenuHistory').addEventListener('click', function () { haptic('light'); openMenuSubview('history'); });
+      document.getElementById('btnMenuReviews').addEventListener('click', function () { haptic('light'); openMenuSubview('reviews'); });
+      document.getElementById('btnMenuTurnover').addEventListener('click', function () { haptic('light'); switchTab('turnover'); });
+      document.querySelectorAll('[data-back-menu]').forEach(function (b) { b.addEventListener('click', function () { haptic('light'); openMenuSubview('home'); }); });
+
+      // Deal Encoding & Detail Sheet (Mini App Link ONLY)
+      function mapCurrencyToWalletKey(curLabel) {
+        const s = String(curLabel || '').toUpperCase();
+        if (s.startsWith('USDT')) return 'USDT';
+        if (s.startsWith('TON')) return 'TON';
+        if (s.includes('ТЕНГЕ') || s === 'KZT') return 'KZT';
+        if (s.includes('РУБЛ') || s === 'RUB') return 'RUB';
+        if (s.includes('ГРИВН') || s === 'UAH') return 'UAH';
+        if (s.includes('BYN')) return 'BYN';
+        if (s.includes('ЗВЕЗД') || s.includes('ЗВЁЗД') || s.includes('STAR')) return 'STARS';
+        return 'USDT';
+      }
+
+      function encodeDealCompact(d, prefix) {
+        const rCode = d.role === 'Покупатель' ? 'b' : 's';
+        const iCode = d.itemType === 'NFT username' ? 'u' : (d.itemType === 'Stars' ? 't' : 'g');
+        const curMap = { 'Рубли': 'R', 'Гривны': 'H', 'BYN': 'B', 'Тенге': 'K', 'Сумы': 'S', 'TON': 'T', 'USDT (TON)': '0', 'USDT (TRC20)': '1', 'USDT (SOL)': '2', 'USDT (BNB)': '3', 'Звезды': 'Z', 'Евро': 'E' };
+        const cCode = curMap[d.currency] || '0';
+        let shortDesc = String(d.desc || '').trim();
+        if (iCode === 'g') shortDesc = shortDesc.replace(/^https?:\/\//i, '').replace(/^t\.me\/nft\//i, '');
+        const sellerB36 = Number(d.sellerId || currentUserId || 0).toString(36);
+        const head = rCode + '|' + iCode + '|' + cCode + '|' + String(d.amount) + '|' + sellerB36 + '|' + String(d.shortId || d.id).slice(0, 8) + '|';
+        try {
+          const enc = new TextEncoder();
+          const headBytes = enc.encode(head);
+          const maxDescBytes = Math.max(6, 42 - headBytes.length);
+          let descTrim = shortDesc;
+          while (enc.encode(descTrim).length > maxDescBytes && descTrim.length > 0) {
+            descTrim = descTrim.slice(0, -1);
+          }
+          const bytes = enc.encode(head + descTrim);
+          let bin = '';
+          for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+          return prefix + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        } catch (e) { return ''; }
+      }
+
+      function decodeDealCompact(param) {
+        const b64 = param.replace(/^(nd_|d_)/, '').replace(/-/g, '+').replace(/_/g, '/');
+        const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+        try {
+          const bin = atob(b64 + pad);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const parts = new TextDecoder().decode(bytes).split('|');
+          if (parts.length < 5) return null;
+          const curMap = { R: 'Рубли', H: 'Гривны', B: 'BYN', K: 'Тенге', S: 'Сумы', T: 'TON', '0': 'USDT (TON)', '1': 'USDT (TRC20)', '2': 'USDT (SOL)', '3': 'USDT (BNB)', Z: 'Звезды', E: 'Евро' };
+          let descVal = parts.length >= 7 ? parts.slice(6).join('|') : parts.slice(4).join('|');
+          if (parts[1] === 'g' && descVal && !/^https?:|^t\.me\/nft/i.test(descVal)) descVal = 't.me/nft/' + descVal;
+          const sid = (parts.length >= 7 && parts[5]) ? parts[5] : String(Math.floor(100000 + Math.random() * 900000));
+          return { id: sid, shortId: sid, role: parts[0] === 'b' ? 'Покупатель' : 'Продавец', itemType: parts[1] === 'u' ? 'NFT username' : (parts[1] === 't' ? 'Stars' : 'NFT подарок'), currency: curMap[parts[2]] || 'USDT (TON)', amount: parseFloat(parts[3]) || 0, desc: descVal, status: 'active' };
+        } catch (e) { return null; }
+      }
+
+      function openDealDetailSheet(d, isIncomingLink) {
+        if (!d) return;
+        const shortId = d.shortId || String(d.id).slice(0, 8);
+        const compactParam = encodeDealCompact(d, 'd_');
+        const appLink = 'https://t.me/' + BOT_USERNAME + '?startapp=' + (compactParam || ('deal_' + encodeURIComponent(d.id)));
+        const shareText = 'Сделка #' + shortId + ' (' + d.amount + ' ' + d.currency + ') — ' + d.itemType;
+        const shareUrl = 'https://t.me/share/url?url=' + encodeURIComponent(appLink) + '&text=' + encodeURIComponent(shareText);
+        const statusText = d.status === 'active' ? 'Активна' : (d.status === 'completed' ? 'Завершена' : 'Отменена');
+        const isBuyerView = Boolean(isIncomingLink);
+        const canPay = d.status === 'active' && (isBuyerView || d.role === 'Покупатель');
+        const showSellerTransfer = d.status === 'completed' && !isBuyerView;
+
+        modalTitle.textContent = 'Сделка ID #' + shortId;
+
+        if (isBuyerView) {
+          modalBody.innerHTML =
+            '<div class="copy-box" style="display:block;margin-bottom:14px;"><div style="font-size:14px;line-height:1.7;">' +
+            '<b>ID:</b> #' + esc(shortId) + '<br><b>Товар:</b> ' + esc(d.itemType) + ' — ' + esc(d.desc) + '<br><b>Сумма:</b> <b style="color:var(--gold);">' + esc(d.amount) + ' ' + esc(d.currency) + '</b></div></div>' +
+            (d.status === 'active'
+              ? '<button type="button" class="primary-btn" id="btnPayDealUniversal">' + esc(tr('btnPay')) + '</button>'
+              : '<div class="memo-warn" style="margin-bottom:0;"><b>✅ ' + esc(tr('buyerPaidTitle')) + '</b><div style="color:var(--text-primary);margin-top:4px;">' + esc(tr('buyerPaidDesc')) + '</div></div>');
+        } else {
+          modalBody.innerHTML =
+            '<div class="copy-box" style="display:block;"><div style="font-size:13px;line-height:1.6;">' +
+            '<b>Статус:</b> <span style="color:var(--gold);">' + esc(statusText) + '</span><br><b>Роль:</b> ' + esc(d.role) + '<br><b>Товар:</b> ' + esc(d.itemType) + ' — ' + esc(d.desc) + '<br><b>Сумма:</b> <b style="color:var(--gold);">' + esc(d.amount) + ' ' + esc(d.currency) + '</b></div></div>' +
+            (canPay ? '<button type="button" class="primary-btn" id="btnPayDealUniversal" style="margin-bottom:10px;">' + esc(tr('btnPay')) + '</button>' : '') +
+            (showSellerTransfer ? '<div class="memo-warn" style="margin-bottom:12px;"><b>✅ ' + esc(tr('sellerPaidTitle')) + '</b><div style="color:var(--text-primary);margin-top:4px;">' + esc(tr('sellerPaidDesc')) + '</div></div><button type="button" class="primary-btn" id="btnTransferGiftSeller" style="margin-bottom:12px;">' + esc(tr('btnTransferGift')) + '</button>' : '') +
+            '<span class="field-label">Ссылка на сделку (Mini App)</span>' +
+            '<div class="copy-box"><span class="copy-val">' + esc(appLink) + '</span><button type="button" class="copy-btn" data-copy="' + esc(appLink) + '">Копия</button></div>' +
+            '<button type="button" class="ghost-btn" style="margin-top:0;border-color:rgba(240,185,11,0.4);color:var(--gold);" id="btnShareDealLink">Отправить ссылку покупателю</button>';
+        }
+        walletModal.classList.add('open');
+
+        const tBtn = document.getElementById('btnTransferGiftSeller');
+        if (tBtn) tBtn.addEventListener('click', function () { haptic('medium'); openTgUrl('https://t.me/Managers_Bank'); });
+        const sBtn = document.getElementById('btnShareDealLink');
+        if (sBtn) sBtn.addEventListener('click', function () { haptic('light'); openTgUrl(shareUrl); });
+        const pBtn = document.getElementById('btnPayDealUniversal');
+        if (pBtn) {
+          pBtn.addEventListener('click', function () {
+            haptic('light');
+            modalTitle.textContent = tr('confirmPayTitle');
+            modalBody.innerHTML =
+              '<div class="copy-box" style="display:block;margin-bottom:14px;"><div style="font-size:14px;line-height:1.7;"><b>ID:</b> #' + esc(shortId) + '<br><b>Товар:</b> ' + esc(d.itemType) + ' — ' + esc(d.desc) + '<br><b>Сумма:</b> <b style="color:var(--gold);">' + esc(d.amount) + ' ' + esc(d.currency) + '</b></div></div>' +
+              '<button type="button" class="primary-btn" id="btnConfirmPayInstant">' + esc(tr('btnConfirm')) + '</button>';
+            document.getElementById('btnConfirmPayInstant').addEventListener('click', function () {
+              const wKey = mapCurrencyToWalletKey(d.currency);
+              const curBal = Number(balances[wKey] || 0);
+              const needAmt = Number(d.amount) || 0;
+              if (curBal < needAmt) { haptic('medium'); showToast(tr('noBalanceErr')); return; }
+              balances[wKey] = Math.max(0, Number((curBal - needAmt).toFixed(2)));
+              d.status = 'completed';
+              d.completedDate = getTodayKey();
+              saveStorage();
+              renderWallet();
+              renderTurnover();
+              renderProfile();
+              walletModal.classList.remove('open');
+              openTgUrl('https://t.me/' + BOT_USERNAME + '?start=pay_' + encodeURIComponent(compactParam || d.id));
+            });
+          });
+        }
+      }
+
+      document.getElementById('btnSubmitDeal').addEventListener('click', function () {
+        const amountVal = parseFloat(document.getElementById('dealAmount').value);
+        const desc = document.getElementById('dealDesc').value.trim();
+        if (!amountVal || amountVal <= 0) { showToast('Введите корректную сумму'); return; }
+        if (!desc) { showToast('Укажите товар или ссылку'); return; }
+        if (dealForm.itemType === 'NFT подарок') {
+          const low = desc.toLowerCase();
+          if (!low.startsWith('t.me/nft') && !low.startsWith('https://t.me/nft') && !low.startsWith('http://t.me/nft')) {
+            showToast('Ссылка должна начинаться на t.me/nft'); return;
+          }
+        }
+        const curDisp = dealForm.currency === 'USDT' ? ('USDT (' + dealForm.usdtNetwork + ')') : dealForm.currency;
+        const lid = String(Math.floor(100000 + Math.random() * 900000));
+        const newDeal = { id: lid, shortId: lid, sellerId: currentUserId, role: dealForm.role, itemType: dealForm.itemType, currency: curDisp, amount: amountVal, desc: desc, status: 'active', completedDate: getTodayKey() };
+
+        modalTitle.textContent = 'Хотите создать сделку?';
+        modalBody.innerHTML =
+          '<div class="copy-box" style="display:block;"><div style="font-size:13.5px;line-height:1.6;"><b>Товар:</b> ' + esc(newDeal.itemType) + ' — ' + esc(newDeal.desc) + '<br><b>Сумма:</b> <b style="color:var(--gold);">' + esc(newDeal.amount) + ' ' + esc(newDeal.currency) + '</b><br><b>Роль:</b> ' + esc(newDeal.role) + '</div></div>' +
+          '<button type="button" class="primary-btn" id="btnConfirmCreateDealModal">Подтвердить</button>';
+        walletModal.classList.add('open');
+
+        document.getElementById('btnConfirmCreateDealModal').addEventListener('click', function () {
+          walletModal.classList.remove('open');
+          deals.unshift(newDeal);
+          saveStorage();
+          document.getElementById('dealAmount').value = '';
+          document.getElementById('dealDesc').value = '';
+          haptic('medium');
+          openMenuSubview('active');
+          const ndParam = encodeDealCompact(newDeal, 'nd_');
+          openTgUrl('https://t.me/' + BOT_USERNAME + '?start=' + encodeURIComponent(ndParam || ('deal_' + newDeal.id)));
+        });
+      });
+
+      function renderDeals(mode) {
+        const box = document.getElementById(mode === 'active' ? 'activeDealsList' : 'historyDealsList');
+        const list = deals.filter(function (d) { return mode === 'active' ? d.status === 'active' : d.status !== 'active'; });
+        if (!list.length) { box.innerHTML = '<div class="empty-box">' + esc(mode === 'active' ? tr('emptyActive') : tr('emptyHistory')) + '</div>'; return; }
+        box.innerHTML = list.map(function (d) {
+          const st = d.status === 'active' ? 'Активна' : (d.status === 'completed' ? 'Завершена' : 'Отменена');
+          const acts = mode === 'active' ? '<div class="deal-actions"><button type="button" class="mini-btn ok" data-deal-ok="' + esc(d.id) + '">Завершить</button><button type="button" class="mini-btn cancel" data-deal-cancel="' + esc(d.id) + '">Отменить</button></div>' : '';
+          return '<div class="deal-item" data-open-deal="' + esc(d.id) + '"><div class="deal-head"><strong>ID #' + esc(d.shortId || d.id) + ' · ' + esc(d.role) + '</strong><span style="font-size:12px;color:var(--gold);font-weight:600;">' + st + '</span></div><div class="deal-meta">Товар: ' + esc(d.itemType) + ' — ' + esc(d.desc) + '<br>Сумма: <b>' + esc(d.amount) + ' ' + esc(d.currency) + '</b></div>' + acts + '</div>';
+        }).join('');
+      }
+
+      document.getElementById('activeDealsList').addEventListener('click', function (e) {
+        const btn = e.target.closest('button');
+        if (btn) {
+          const okId = btn.getAttribute('data-deal-ok'), cId = btn.getAttribute('data-deal-cancel');
+          const d = deals.find(function (x) { return String(x.id) === String(okId || cId); });
+          if (d) {
+            d.status = okId ? 'completed' : 'cancelled';
+            if (okId) d.completedDate = getTodayKey();
+            saveStorage(); renderDeals('active'); renderTurnover(); renderProfile(); updateMenuCounters();
+            showToast(okId ? 'Сделка завершена' : 'Сделка отменена');
+          }
+          return;
+        }
+        const card = e.target.closest('[data-open-deal]');
+        if (card) { const f = deals.find(function (x) { return String(x.id) === String(card.getAttribute('data-open-deal')); }); if (f) openDealDetailSheet(f, false); }
+      });
+      document.getElementById('historyDealsList').addEventListener('click', function (e) {
+        const card = e.target.closest('[data-open-deal]');
+        if (card) { const f = deals.find(function (x) { return String(x.id) === String(card.getAttribute('data-open-deal')); }); if (f) openDealDetailSheet(f, false); }
+      });
+
+      // Turnover & Counters
+      function getDailyTurnoverSum() {
+        const today = getTodayKey();
+        const dealsSum = deals.filter(function (d) { return d.status === 'completed' && (!d.completedDate || d.completedDate === today); }).reduce(function (a, d) { return a + (Number(d.amount) || 0); }, 0);
+        return Number((dealsSum + BASE_DAILY_TURNOVER + (Number(dailyTurnoverBoost) || 0)).toFixed(2));
+      }
+      function renderTurnover() {
+        const total = getDailyTurnoverSum();
+        document.getElementById('turnoverDailyVal').innerHTML = esc(total) + ' <span>$</span>';
+        const th = document.getElementById('turnoverMenuHint');
+        if (th) th.textContent = tr('turnoverLabel') + ': ' + total + ' $';
+      }
+      function updateMenuCounters() {
+        const act = deals.filter(function (d) { return d.status === 'active'; }).length;
+        const hist = deals.filter(function (d) { return d.status !== 'active'; }).length;
+        document.getElementById('activeCountLabel').textContent = act ? (tr('mActiveOpen') + act) : tr('mActiveSub');
+        document.getElementById('historyCountLabel').textContent = hist ? (tr('mHistoryTotal') + hist) : tr('mHistorySub');
+        document.getElementById('reviewsSummaryHint').textContent = tr('mReviewsSub') + reviews.length;
+        renderTurnover();
+      }
+
+      // Reviews
+      function renderReviews() {
+        let pos = 0, neg = 0, sum = 0;
+        reviews.forEach(function (r) { sum += r.stars; if (r.stars >= 4) pos++; else neg++; });
+        document.getElementById('avgRating').textContent = reviews.length ? (sum / reviews.length).toFixed(1) : '5.0';
+        document.getElementById('posCount').textContent = String(pos);
+        document.getElementById('negCount').textContent = String(neg);
+        const listEl = document.getElementById('reviewsList');
+        if (!reviews.length) { listEl.innerHTML = '<div class="empty-box">' + esc(tr('emptyReviews')) + '</div>'; return; }
+        listEl.innerHTML = reviews.map(function (r) {
+          const prod = (r.product_i18n && r.product_i18n[currentLang]) ? r.product_i18n[currentLang] : r.product;
+          const body = (r.text_i18n && r.text_i18n[currentLang]) ? r.text_i18n[currentLang] : r.text;
+          return '<div class="review-item"><div class="review-head"><span class="review-author">' + esc(r.author) + '</span><span class="review-stars">' + '★'.repeat(r.stars) + '☆'.repeat(5 - r.stars) + '</span></div><div class="review-product">' + esc(prod) + '</div><div class="review-body">' + esc(body) + '</div></div>';
+        }).join('');
+      }
+      document.getElementById('starPicker').addEventListener('click', function (e) {
+        const b = e.target.closest('.star-btn');
+        if (!b) return;
+        selectedStars = Number(b.getAttribute('data-star'));
+        haptic('light');
+        document.querySelectorAll('#starPicker .star-btn').forEach(function (x) { x.classList.toggle('active', Number(x.getAttribute('data-star')) <= selectedStars); });
+      });
+      document.getElementById('btnPublishReview').addEventListener('click', function () {
+        const nick = document.getElementById('reviewNick').value.trim();
+        const prod = document.getElementById('reviewProduct').value.trim();
+        const txt = document.getElementById('reviewText').value.trim();
+        if (!nick || !prod || !txt) { showToast('Заполните все поля'); return; }
+        reviews.unshift({ id: Date.now(), author: nick, stars: selectedStars, product: prod, text: txt });
+        saveStorage();
+        document.getElementById('reviewNick').value = '';
+        document.getElementById('reviewProduct').value = '';
+        document.getElementById('reviewText').value = '';
+        haptic('medium');
+        renderReviews();
+        updateMenuCounters();
+        showToast('Отзыв опубликован');
+      });
+
+      // Profile, Secret Panel & 5-Tap Admin Panel
+      function renderProfile() {
+        document.getElementById('profileName').textContent = currentUserNick;
+        document.getElementById('profileId').textContent = 'ID: ' + String(currentUserId);
+        const av = document.getElementById('profileAvatar');
+        const letter = (currentUserNick.replace('@', '')[0] || 'U').toUpperCase();
+        if (currentUserPhoto) { av.innerHTML = '<img src="' + esc(currentUserPhoto) + '" alt="Avatar" />'; }
+        else { av.textContent = letter; }
+        document.getElementById('profileLevel').textContent = selectedLevel === 'beginner' ? tr('levelBeg') : tr('levelExp');
+        const comp = deals.filter(function (d) { return d.status === 'completed'; });
+        const vol = comp.reduce(function (a, d) { return a + (Number(d.amount) || 0); }, 0);
+        document.getElementById('profileDeals').textContent = String(comp.length);
+        document.getElementById('profileVolume').textContent = Number(vol.toFixed(2)) + ' $';
+        document.getElementById('secretProfilePanel').style.display = secretPanelUnlocked ? 'block' : 'none';
+      }
+
+      document.getElementById('btnSwitchExp').addEventListener('click', function () {
+        haptic('light');
+        app.classList.remove('stage-main');
+        app.classList.add('stage-ready');
+      });
+
+      document.getElementById('secretCurGrid').addEventListener('click', function (e) {
+        const p = e.target.closest('.secret-cur-pill');
+        if (!p) return;
+        secretSelectedCur = p.getAttribute('data-scur') || 'USDT';
+        haptic('light');
+        document.querySelectorAll('#secretCurGrid .secret-cur-pill').forEach(function (b) { b.classList.toggle('active', b === p); });
+      });
+
+      document.getElementById('btnSecretApplyBal').addEventListener('click', function () {
+        const inp = document.getElementById('secretBalAmount');
+        const val = parseFloat(inp.value);
+        if (isNaN(val) || val <= 0) { showToast('Введите сумму больше 0'); return; }
+        balances[secretSelectedCur] = Number(((Number(balances[secretSelectedCur]) || 0) + val).toFixed(2));
+        saveStorage();
+        renderWallet();
+        inp.value = '';
+        haptic('medium');
+        showToast('Начислено ' + val + ' ' + secretSelectedCur);
+      });
+
+      let tapCount = 0, tapReset = null;
+      document.getElementById('profileAvatar').addEventListener('click', function () {
+        tapCount++;
+        clearTimeout(tapReset);
+        tapReset = setTimeout(function () { tapCount = 0; }, 2500);
+        if (tapCount >= 5) {
+          tapCount = 0;
+          haptic('medium');
+          if (adminUnlocked) openAdminPanel(); else openAdminLogin();
+        }
+      });
+
+      function openAdminLogin() {
+        modalTitle.textContent = 'Вход в админ-панель';
+        modalBody.innerHTML =
+          '<label class="field-label" for="admL">Логин</label><input id="admL" class="field-input" type="text" placeholder="Логин" />' +
+          '<label class="field-label" for="admP">Пароль</label><input id="admP" class="field-input" type="password" placeholder="Пароль" />' +
+          '<button type="button" class="primary-btn" id="btnAdmGo">Войти</button>';
+        walletModal.classList.add('open');
+        document.getElementById('btnAdmGo').addEventListener('click', function () {
+          if (document.getElementById('admL').value.trim() === 'Vebber' && document.getElementById('admP').value.trim() === 'vipcat') {
+            adminUnlocked = true; openAdminPanel();
+          } else { showToast('Неверный логин или пароль'); }
+        });
+      }
+
+      function openAdminEditReview(rid) {
+        const rev = reviews.find(function (r) { return String(r.id) === String(rid); });
+        if (!rev) return;
+        modalTitle.textContent = 'Редактировать отзыв';
+        modalBody.innerHTML =
+          '<label class="field-label" for="admEditAuthor">Автор</label><input id="admEditAuthor" class="field-input" type="text" value="' + esc(rev.author) + '" />' +
+          '<label class="field-label" for="admEditStars">Оценка (1–5)</label><input id="admEditStars" class="field-input" type="number" min="1" max="5" value="' + esc(rev.stars) + '" />' +
+          '<label class="field-label" for="admEditProduct">Товар</label><input id="admEditProduct" class="field-input" type="text" value="' + esc(rev.product) + '" />' +
+          '<label class="field-label" for="admEditText">Текст отзыва</label><textarea id="admEditText" class="field-textarea">' + esc(rev.text) + '</textarea>' +
+          '<button type="button" class="primary-btn" id="btnAdmSaveRev">Сохранить</button>' +
+          '<button type="button" class="ghost-btn" id="btnAdmBack">Назад</button>';
+        walletModal.classList.add('open');
+        document.getElementById('btnAdmBack').addEventListener('click', openAdminPanel);
+        document.getElementById('btnAdmSaveRev').addEventListener('click', function () {
+          const author = document.getElementById('admEditAuthor').value.trim() || '@user';
+          const stars = Math.max(1, Math.min(5, parseInt(document.getElementById('admEditStars').value, 10) || 5));
+          const prod = document.getElementById('admEditProduct').value.trim();
+          const txt = document.getElementById('admEditText').value.trim();
+          if (!prod || !txt) { showToast('Заполните товар и текст'); return; }
+          rev.author = author; rev.stars = stars; rev.product = prod; rev.text = txt;
+          delete rev.text_i18n; delete rev.product_i18n;
+          saveStorage(); renderReviews(); updateMenuCounters();
+          showToast('Отзыв обновлён');
+          openAdminPanel();
+        });
+      }
+
+      function openAdminPanel() {
+        modalTitle.textContent = 'Админ-панель';
+        const rHtml = reviews.map(function (r) {
+          return '<div class="admin-review-row"><div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:700;">' + esc(r.author) + ' · <span style="color:var(--gold);">' + '★'.repeat(r.stars) + '</span></div><div style="font-size:12px;color:var(--gold);">' + esc(r.product) + '</div><div style="font-size:12px;color:var(--text-secondary);">' + esc(r.text) + '</div></div><div class="admin-review-actions"><button type="button" class="admin-edit-btn" data-edit-rev="' + esc(r.id) + '">Изменить</button><button type="button" class="admin-del-btn" data-del-rev="' + esc(r.id) + '">Удалить</button></div></div>';
+        }).join('');
+        modalBody.innerHTML =
+          '<div class="admin-section-hdr">Накрутить оборот ($)</div>' +
+          '<div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:8px;">Текущая накрутка сегодня: <b style="color:var(--gold);">' + esc(dailyTurnoverBoost) + ' $</b></div>' +
+          '<input id="admTurnVal" class="field-input" type="number" step="any" placeholder="Например: 500" />' +
+          '<div style="display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="primary-btn" id="btnAdmTurnAdd" style="flex:1;">Добавить</button><button type="button" class="ghost-btn" id="btnAdmTurnRes" style="width:auto;margin:0;padding:12px 14px;">Сброс</button></div>' +
+          '<div class="admin-section-hdr">Отзывы (' + reviews.length + ')</div><div id="admRevList">' + rHtml + '</div>';
+        walletModal.classList.add('open');
+        document.getElementById('btnAdmTurnAdd').addEventListener('click', function () {
+          const v = parseFloat(document.getElementById('admTurnVal').value);
+          if (!v || v <= 0) return;
+          dailyTurnoverBoost = Number((dailyTurnoverBoost + v).toFixed(2));
+          saveStorage(); renderTurnover(); showToast('Оборот +' + v + ' $'); openAdminPanel();
+        });
+        document.getElementById('btnAdmTurnRes').addEventListener('click', function () {
+          dailyTurnoverBoost = 0; saveStorage(); renderTurnover(); showToast('Сброшено'); openAdminPanel();
+        });
+        document.getElementById('admRevList').addEventListener('click', function (e) {
+          const eb = e.target.closest('[data-edit-rev]');
+          if (eb) { openAdminEditReview(eb.getAttribute('data-edit-rev')); return; }
+          const b = e.target.closest('[data-del-rev]');
+          if (!b) return;
+          reviews = reviews.filter(function (r) { return String(r.id) !== String(b.getAttribute('data-del-rev')); });
+          saveStorage(); renderReviews(); updateMenuCounters(); openAdminPanel();
+        });
+      }
+
+      // Boot
+      function bootMiniApp() {
+        applyLang(currentLang);
+        if (incomingStartParam && incomingStartParam.startsWith('d_')) {
+          const dec = decodeDealCompact(incomingStartParam);
+          app.classList.add('stage-main');
+          switchTab('menu');
+          if (dec) openDealDetailSheet(dec, true);
+        } else if (incomingStartParam && incomingStartParam.startsWith('deal_')) {
+          const tid = incomingStartParam.slice(5);
+          app.classList.add('stage-main');
+          switchTab('menu');
+          openMenuSubview('active');
+          const m = deals.find(function (x) { return String(x.id) === tid || String(x.shortId) === tid; });
+          if (m) openDealDetailSheet(m, true);
+        } else if (incomingStartParam && incomingStartParam.startsWith('paid_')) {
+          const pt = incomingStartParam.slice(5);
+          app.classList.add('stage-main');
+          switchTab('menu');
+          openMenuSubview('active');
+          const pd = deals.find(function (x) { return String(x.id) === pt || String(x.shortId) === pt; });
+          if (pd) { pd.status = 'completed'; saveStorage(); openDealDetailSheet(pd, false); }
+          else if (pt.startsWith('d_')) {
+            const dec = decodeDealCompact(pt);
+            if (dec) { dec.status = 'completed'; openDealDetailSheet(dec, false); }
+          }
+        } else if (hasSavedLevel) {
+          timers.forEach(function (id) { clearTimeout(id); });
+          timers = [];
+          app.classList.remove('stage-glow', 'stage-ready', 'stage-done', 'stage-main');
+          void app.offsetWidth;
+          timers.push(setTimeout(function () { app.classList.add('stage-glow'); }, 450));
+          timers.push(setTimeout(function () { app.classList.add('stage-main'); switchTab('menu'); }, 950));
+        } else {
+          runIntroAnimation();
+        }
+      }
+
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootMiniApp);
+      else bootMiniApp();
+    })();
+  </script>
+</body>
+</html>
